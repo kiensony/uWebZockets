@@ -4,7 +4,7 @@
     "formula": "candidate_median_rps >= baseline_median_rps * minimum_baseline_ratio",
     "minimum_baseline_ratio": 0.9,
     "passed": true,
-    "threshold_rps": 205868.007
+    "threshold_rps": 207070.416
   },
   "methodology": {
     "build_optimize": "ReleaseFast",
@@ -25,43 +25,43 @@
   },
   "provenance": {
     "baseline_flake_lock_sha256": "94223deed9f5d74b7bd5e630a4491e9dc2ccb9ffcdfaceedff0afbf822149431",
-    "baseline_sha": "93f6a3a2910395d7bf4504e780eb4bf0ac20f93e",
+    "baseline_sha": "ce5cbb6125422d053f84f69895b1c1bfeb497cd6",
     "candidate_flake_lock_sha256": "94223deed9f5d74b7bd5e630a4491e9dc2ccb9ffcdfaceedff0afbf822149431",
-    "candidate_sha": "93f6a3a2910395d7bf4504e780eb4bf0ac20f93e",
+    "candidate_sha": "ce5cbb6125422d053f84f69895b1c1bfeb497cd6",
     "event_name": "schedule",
     "git_ref": "refs/heads/main",
     "repository": "kiensony/uWebZockets",
     "run_attempt": 1,
-    "run_id": 46428959019,
-    "workflow_run_url": "https://github.com/kiensony/uWebZockets/actions/runs/46428959019"
+    "run_id": 46743257006,
+    "workflow_run_url": "https://github.com/kiensony/uWebZockets/actions/runs/46743257006"
   },
-  "record_id": "46428959019-1-93f6a3a29103",
-  "recorded_at": "2026-11-30T13:40:25Z",
+  "record_id": "46743257006-1-ce5cbb612542",
+  "recorded_at": "2026-12-01T21:07:33Z",
   "results": {
     "baseline": {
-      "median_rps": 228742.23,
+      "median_rps": 230078.24,
       "samples_rps": [
-        223260.09,
-        228742.23,
-        229241.23
+        227927.04,
+        230078.24,
+        231598.21
       ]
     },
     "candidate": {
-      "median_rps": 224411.25,
+      "median_rps": 228270.83,
       "samples_rps": [
-        219198.3,
-        224411.25,
-        226147.34
+        231239.11,
+        222835.55,
+        228270.83
       ]
     },
-    "candidate_to_baseline_ratio": 0.9810661109669168
+    "candidate_to_baseline_ratio": 0.9921443679332734
   },
   "runner": {
     "architecture": "X64",
     "cpu_model": "Intel(R) Xeon(R) 6975P-C",
     "image": "ubuntu24/20261122.23.1",
     "kernel": "Linux 7.0.0-1018-aws #19~24.04.1-Ubuntu SMP PREEMPT Thu Nov 12 17:17:32 UTC 2026 x86_64 GNU/Linux",
-    "name": "GitHub Actions 1000001527",
+    "name": "GitHub Actions 1000001552",
     "os": "Linux"
   },
   "schema_version": 1,
