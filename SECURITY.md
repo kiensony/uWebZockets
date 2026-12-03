@@ -64,6 +64,19 @@ upstream BoringSSL allocates record buffers during queries. The measured
 [audit](benchmarks/results/sql_tls_allocation_v1/2026_11_11/README.md) does not
 approve an exception or establish every post-handshake allocation boundary.
 
+Optional sessions use AES-256-GCM with authenticated key IDs and a durable
+per-key nonce epoch. Stateless cookies copied before logout remain valid up
+to their idle or absolute deadline or key retirement. Enable shared PostgreSQL
+revocation and require authoritative admission for routes that need immediate
+invalidation. Session and CSRF data require TLS in production.
+[Session security and deployment](https://github.com/farbenbuilds/uWebZockets/wiki/sessions)
+
+Optional JWT verification requires algorithm-bound keys and an explicit
+allowlist. Deployments configure issuer, audience, and required claims for
+their application. JWKS refresh contacts the configured numeric peer over
+verified HTTPS and uses the configured authority for both Host and TLS.
+[JWT verification and JWKS](https://github.com/farbenbuilds/uWebZockets/wiki/jwt)
+
 Mutual TLS (`init_https_mtls`) verifies client chains against the caller's CA
 bundle and fails the handshake closed in `required` mode. Authentication and
 rate-limiting middleware compare credentials in constant time, fail closed on

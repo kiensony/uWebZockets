@@ -2,7 +2,7 @@
 
 ## Scope
 
-µWebZockets 2.6.0 is a Zig 0.17.0 HTTP/1.1, HTTP/2, WebSocket, and HTTP/3
+µWebZockets 2.7.0 is a Zig 0.17.0 HTTP/1.1, HTTP/2, WebSocket, and HTTP/3
 server library with bounded HPACK protocol storage. It combines an
 event-driven cross-platform transport (POSIX and Windows IOCP), fixed-capacity
 protocol state, a data-oriented router, and C libraries for TLS, compression, and QUIC.
@@ -492,14 +492,14 @@ The build rejects any non-object member in the µWebZockets static archive.
 Unit tests live under `src/tests/`. `zig build test` runs the core suite from
 `main.zig` and the independent Protobuf and gRPC test roots. The core suite's
 `fuzz_main.zig` Smith corpus also serves as the root for extended
-`zig build fuzz` runs. Nine
+`zig build fuzz` runs. Eleven
 `LLVMFuzzerTestOneInput` targets cover HTTP framing, WebSocket masking,
 QUIC/WebTransport packet boundaries, query parsing, cookie parsing,
 incremental multipart parsing, PostgreSQL framing, Protobuf wire decoding,
-and gRPC framing. `oss-fuzz/build.sh` links them with the
+gRPC framing, JWT compact tokens, and session envelopes. `oss-fuzz/build.sh` links them with the
 Google-provided fuzzing engine, while `zig build oss-fuzz-smoke` exercises
 fixed local seeds. The reusable ClusterFuzzLite gate runs the OSS-Fuzz builder,
-bad-build validation, and bounded execution for all nine targets without
+bad-build validation, and bounded execution for all eleven targets without
 assuming hosted-service enrollment. It advertises address builds only: Zig
 objects carry sanitizer coverage and `safe` checks, while the separate
 library sanitizer matrix instruments the C/C++ graph with ASan/UBSan/MSan.

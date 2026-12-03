@@ -6,6 +6,15 @@
 
 const std = @import("std");
 const uz = @import("uWebZockets");
+const consumer = @import("consumer_options");
+
+comptime {
+    if (@hasDecl(uz.sessions, "Worker") != consumer.sessions) @compileError("session feature mismatch");
+    if (@hasDecl(uz.jwt, "verify") != consumer.jwt) @compileError("JWT feature mismatch");
+    if (consumer.sessions and @hasDecl(uz.sessions.postgres, "Store") != consumer.sql) {
+        @compileError("session PostgreSQL adapter feature mismatch");
+    }
+}
 
 fn hello(_: *uz.Request, res: *uz.Response) void {
     res.end_with_headers_best_effort("200 OK", "Content-Type: text/plain; charset=utf-8\r\n", "hello from a dependency");
@@ -343,7 +352,14 @@ pub fn main(init: std.process.Init) !void {
     var template_writer = std.Io.Writer.fixed(&template_storage);
     try uz.template.render(&template_writer, "<p>{{ greeting }}</p>", .{ .greeting = "hello" });
 
-    if (comptime @import("consumer_options").exercise_sql and @hasDecl(uz.sql, "Sql")) {
+    if (init.environ_map.get("UWZ_PACKAGE_CONSUMER_AUTH") != null) {
+        if (consumer.sessions) try session_surface(init);
+        if (consumer.jwt) try jwt_surface();
+        if (consumer.sessions and consumer.sql) try session_postgres_surface(init.gpa);
+        return;
+    }
+
+    if (comptime consumer.exercise_sql and @hasDecl(uz.sql, "Sql")) {
         if (init.environ_map.get("UWZ_PACKAGE_CONSUMER_SQL") != null) {
             try sql_surface(init.gpa);
         }
@@ -363,6 +379,106 @@ pub fn main(init: std.process.Init) !void {
     _ = try app.get("/events", session_events);
     try app.listen("0.0.0.0", 3000);
     try app.run();
+}
+
+/// Epochs belong only to this fixture's fresh, single-process key.
+const ConsumerSessionState = struct {
+    epoch: u64 = 0,
+
+    fn reserve(context: *anyopaque, _: usize, _: [32]u8) error{NonceUnavailable}!u64 {
+        const state: *ConsumerSessionState = @ptrCast(@alignCast(context));
+        state.epoch = std.math.add(u64, state.epoch, 1) catch return error.NonceUnavailable;
+        return state.epoch;
+    }
+
+    fn now(_: *anyopaque) i64 {
+        return 1_700_000_000;
+    }
+};
+
+fn session_surface(init: std.process.Init) !void {
+    var key: uz.sessions.Key = .{ .material = undefined, .id = 1 };
+    try init.io.randomSecure(&key.material);
+    defer std.crypto.secureZero(u8, &key.material);
+    var state: ConsumerSessionState = .{};
+    const config: uz.sessions.Config = .{
+        .active_key = &key,
+        .nonce_source = .{ .context = &state, .reserve = ConsumerSessionState.reserve },
+        .clock = .{ .context = &state, .now = ConsumerSessionState.now },
+        .audience = "package-consumer",
+    };
+    var app = try uz.ConfiguredApp(1, 1024, 4096).init(init.io);
+    defer app.deinit();
+    _ = try app.sessions(config);
+
+    var worker: uz.sessions.Worker = .{};
+    try worker.start(config, 0);
+    defer worker.deinit();
+    var request: uz.Request = .{ .session_worker = &worker };
+    const handle: uz.sessions.Handle = request.session() orelse return error.SessionNotBound;
+    var cookie: uz.sessions.CookieBuffer = undefined;
+    const payload = "consumer";
+    const issued = try handle.login(payload, &cookie);
+    const separator = std.mem.indexOfScalar(u8, issued.set_cookie, ';') orelse return error.MissingCookieAttributes;
+    try request.add_header("Cookie", issued.set_cookie[0..separator]);
+    var storage: uz.sessions.OpenStorage = .{};
+    defer storage.clear();
+    const opened = try handle.open(&storage);
+    if (!std.mem.eql(u8, opened.payload, payload)) return error.IncorrectSessionPayload;
+}
+
+fn jwt_surface() !void {
+    // RFC 7515 Appendix A.1 publishes this token and its verification key.
+    var secret: [64]u8 = undefined;
+    defer std.crypto.secureZero(u8, &secret);
+    try std.base64.url_safe_no_pad.Decoder.decode(&secret, "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow");
+    const token = "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9." ++
+        "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFtcGxlLmNvbS9pc19yb290Ijp0cnVlfQ." ++
+        "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    var key: uz.jwt.Key = .{ .material = try uz.jwt.hs256_key(&secret) };
+    defer key.material.clear();
+    var storage: uz.jwt.Storage = undefined;
+    defer storage.clear();
+    const claims = try uz.jwt.verify(uz.jwt.Claims, token, .{
+        .algorithms = &.{.hs256},
+        .keys = (&key)[0..1],
+        .storage = &storage,
+        .policy = .{ .now = 1_300_819_379 },
+    });
+    if (!std.mem.eql(u8, claims.iss orelse "", "joe")) return error.IncorrectJwtIssuer;
+
+    try uz.jwt.jwks.validate_config(.{
+        .peer = "127.0.0.1",
+        .authority = "issuer.example",
+        .path = "/.well-known/jwks.json",
+        .ca_path = "consumer_ca.pem",
+    });
+}
+
+fn session_postgres_surface(allocator: std.mem.Allocator) !void {
+    const postgres = uz.sessions.postgres;
+    const migration = postgres.migration(1);
+    if (migration.sql.len == 0) return error.MissingSessionMigration;
+    var module = try uz.sql.Sql.init(allocator, .{
+        .user = "consumer",
+        .database = "consumer",
+        .allow_plaintext = true,
+    });
+    defer module.db.deinit();
+    const store: postgres.Store = .{ .db = &module.db };
+    var operation: postgres.Operation = .{};
+    var completed = false;
+    const action: postgres.Action = .{ .admit = .{ .id = @splat(1), .now_s = 1_700_000_000 } };
+    store.submit(&operation, action, &completed, complete_session_probe) catch |err| {
+        if (err != error.StoreUnavailable or completed) return err;
+        return;
+    };
+    return error.UnstartedSessionStoreAcceptedQuery;
+}
+
+fn complete_session_probe(context: *anyopaque, _: uz.sessions.postgres.Outcome) void {
+    const completed: *bool = @ptrCast(@alignCast(context));
+    completed.* = true;
 }
 
 fn sql_surface(allocator: std.mem.Allocator) !void {

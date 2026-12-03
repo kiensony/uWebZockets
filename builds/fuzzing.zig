@@ -48,11 +48,25 @@ pub fn inject(
     const run_udp = sanitizers.add_run_artifact(b, udp_tests, sanitizer.run);
     b.step("udp-fuzz", "Fuzz ancillary metadata and bounded GRO datagrams").dependOn(&run_udp.step);
 
+    const auth_fuzz = b.step("auth-fuzz", "Fuzz bounded JWT and sealed-session parsers");
+    const auth_targets = [_]AuthTarget{
+        .{ .name = "jwt_smith", .filter = "fuzz: JWT compact and claims parsers preserve bounds" },
+        .{ .name = "session_smith", .filter = "fuzz: sealed session envelope decoding preserves bounds" },
+    };
+    // Separate artifacts give each parser its own bounded fuzz iteration budget.
+    for (auth_targets) |entry| {
+        const tests = b.addTest(.{ .name = entry.name, .root_module = legacy_module, .filters = &.{entry.filter} });
+        auth_fuzz.dependOn(&sanitizers.add_run_artifact(b, tests, sanitizer.run).step);
+    }
+
     const fuzz_support = b.createModule(.{
         .root_source_file = b.path("src/fuzz_support.zig"),
         .target = target,
         .optimize = optimize,
     });
+    const parser_options = b.addOptions();
+    parser_options.addOption(bool, "sessions", false);
+    fuzz_support.addOptions("module_options", parser_options);
     fuzz_support.addImport("zslay", zslay);
     fuzz_support.addImport("uz.proto", proto);
     fuzz_support.addImport("grpc_frame", b.createModule(.{
@@ -71,6 +85,8 @@ pub fn inject(
         .{ .name = "sql_parse", .source = "fuzz/sql_parse.zig", .smoke = "fuzz/smoke_sql.zig" },
         .{ .name = "proto_wire", .source = "fuzz/proto_wire.zig", .smoke = "fuzz/smoke_proto.zig" },
         .{ .name = "grpc_frame", .source = "fuzz/grpc_frame.zig", .smoke = "fuzz/smoke_grpc.zig" },
+        .{ .name = "jwt_compact", .source = "fuzz/jwt_compact.zig", .smoke = "fuzz/smoke_jwt.zig" },
+        .{ .name = "session_envelope", .source = "fuzz/session_envelope.zig", .smoke = "fuzz/smoke_sessions.zig" },
     };
 
     const object_step = b.step("oss-fuzz-objects", "Build libFuzzer ABI objects with sanitizer coverage");
@@ -103,6 +119,11 @@ const Target = struct {
     name: []const u8,
     source: []const u8,
     smoke: []const u8,
+};
+
+const AuthTarget = struct {
+    name: []const u8,
+    filter: []const u8,
 };
 
 fn add_fuzz_object(

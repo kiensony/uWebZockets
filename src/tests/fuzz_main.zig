@@ -65,6 +65,50 @@ test "fuzz: HTTP body decoding preserves bounded progress" {
     } });
 }
 
+test "fuzz: JWT compact and claims parsers preserve bounds" {
+    try std.testing.fuzz({}, fuzz_jwt_compact, .{ .corpus = &.{
+        "eyJhbGciOiJIUzI1NiJ9.e30.AA",
+        "{\"exp\":10,\"sub\":\"reader\"}",
+        "{\"aud\":[\"alpha\",\"beta\"],\"iss\":\"example.test\"}",
+        "{\"exp\":10,",
+    } });
+}
+
+test "fuzz: sealed session envelope decoding preserves bounds" {
+    try std.testing.fuzz({}, fuzz_session_envelope, .{ .corpus = &.{
+        &support.fuzz_session_envelope.minimum_envelope,
+        "AQ",
+        "AgAAAAAAAA",
+    } });
+}
+
+fn fuzz_jwt_compact(_: void, smith: *std.testing.Smith) !void {
+    @disableInstrumentation();
+    var input: [8192]u8 = undefined;
+    const length: usize = @intCast(smith.sliceWeightedBytes(&input, &.{
+        .rangeAtMost(u8, 0x20, 0x7e, 8),
+        .rangeAtMost(u8, 0x00, 0xff, 1),
+        .value(u8, '.', 4),
+        .value(u8, ':', 4),
+        .value(u8, '"', 4),
+    }));
+    support.fuzz_jwt.fuzz_one(input[0..length]);
+}
+
+fn fuzz_session_envelope(_: void, smith: *std.testing.Smith) !void {
+    @disableInstrumentation();
+    var input: [1024]u8 = undefined;
+    const length: usize = @intCast(smith.sliceWeightedBytes(&input, &.{
+        .rangeAtMost(u8, 'a', 'z', 4),
+        .rangeAtMost(u8, 'A', 'Z', 4),
+        .rangeAtMost(u8, '0', '9', 4),
+        .rangeAtMost(u8, 0x00, 0xff, 1),
+        .value(u8, '-', 3),
+        .value(u8, '_', 3),
+    }));
+    support.fuzz_session_envelope.fuzz_one(input[0..length]);
+}
+
 fn fuzz_http_body(_: void, smith: *std.testing.Smith) !void {
     @disableInstrumentation();
     var storage: [4096]u8 = undefined;

@@ -1392,3 +1392,101 @@ test "JWKS loopback verifies authority, replaces keys, and expires after a faile
     while (scheduler.current_time_ms() < expires_at) try loop.xev_loop.run(.once);
     try std.testing.expectError(error.KeyNotFound, cache.verify(jwt.Claims, next_token, options));
 }
+
+const JwksRouteClock = struct {
+    fn now(_: *anyopaque) i64 {
+        return 100;
+    }
+
+    fn reserve(context: *anyopaque, _: usize, _: [32]u8) error{NonceUnavailable}!u64 {
+        const epoch: *u64 = @ptrCast(@alignCast(context));
+        defer epoch.* += 1;
+        return epoch.*;
+    }
+};
+
+test "JWKS-backed auth route admits a verified bearer token over loopback" {
+    const options = @import("module_options");
+    if (!options.jwt or !options.sessions) return error.SkipZigTest;
+    const routes_module = @import("auth_routes");
+    const uz = support.public_api;
+    const key = try Ed25519.KeyPair.generateDeterministic(@splat(9));
+    var encoded: [jwks_encoding.calcSize(32)]u8 = undefined;
+    const x = jwks_encoding.encode(&encoded, &key.public_key.toBytes());
+    var wire: [1024]u8 = undefined;
+    const response = try jwks_response(&wire, "remote", x);
+    var token_buffer: [320]u8 = undefined;
+    const prefix = "Bearer ";
+    @memcpy(token_buffer[0..prefix.len], prefix);
+    const token = try jwks_token(token_buffer[prefix.len..], key, "remote");
+
+    var directory = std.testing.tmpDir(.{});
+    defer directory.cleanup();
+    const ca_path = try std.fs.path.joinZ(std.testing.allocator, &.{ ".zig-cache", "tmp", &directory.sub_path, "ca.pem" });
+    defer std.testing.allocator.free(ca_path);
+    var pki = try generate_test_pki();
+    defer pki.deinit();
+    var port_slot: PortSlot = .{};
+    var issuer: TlsServer = .{ .port_slot = &port_slot, .response = response, .ca_path = ca_path, .pki = &pki, .expected_host = "localhost" };
+    const issuer_thread = try std.Thread.spawn(.{}, TlsServer.run, .{&issuer});
+    defer issuer_thread.join();
+
+    var app = try routes_module.App.init(std.testing.io);
+    defer app.deinit();
+    var cache: uz.jwt.jwks.Cache = .{ .config = .{
+        .peer = "127.0.0.1",
+        .authority = "localhost",
+        .path = "/jwks",
+        .ca_path = ca_path,
+        .port = port_slot.wait(),
+        .refresh_interval_ms = 100,
+    } };
+    var epoch: u64 = 1;
+    const clock: uz.sessions.Clock = .{ .context = &epoch, .now = JwksRouteClock.now };
+    const session_key: uz.sessions.Key = .{ .id = 1, .material = @splat(0x41) };
+    var routes: routes_module.Routes = .{ .keys = &.{}, .clock = clock, .issuer = "loopback", .audience = "production-stack", .jwks = &cache };
+    try routes.configure(&app, .{
+        .active_key = &session_key,
+        .clock = clock,
+        .audience = "production-stack",
+        .nonce_source = .{ .context = &epoch, .reserve = JwksRouteClock.reserve },
+    });
+    try app.listen("127.0.0.1", 0);
+    app.cluster_wakeup = try support.xev.Async.init();
+    const port = try support.tcp.listener_port(&app.listeners[0]);
+    const AppThread = struct {
+        fn run(server: *routes_module.App) void {
+            server.run() catch |err| std.debug.panic("JWKS route fixture failed: {s}", .{@errorName(err)});
+        }
+    };
+    const app_thread = try std.Thread.spawn(.{}, AppThread.run, .{&app});
+    defer {
+        app.request_shutdown();
+        app_thread.join();
+    }
+
+    var storage: client.FetchStorage = .{};
+    for (0..100) |_| {
+        const outcome = try client.fetch_blocking(std.testing.io, .{
+            .host = "127.0.0.1",
+            .path = "/jwks-bearer",
+            .headers = &.{.{ .name = "Authorization", .value = token_buffer[0 .. prefix.len + token.len] }},
+        }, .{ .port = port, .read_timeout_ms = 1000 }, &storage);
+        const view = switch (outcome) {
+            .failure => return error.FetchFailed,
+            .response => |view| view,
+        };
+        if (view.status == 200) {
+            try std.testing.expectEqualStrings("fixture", view.body);
+            for (view.headers) |header| {
+                if (!std.ascii.eqlIgnoreCase(header.name, "content-type")) continue;
+                try std.testing.expectEqualStrings("text/plain; charset=utf-8", header.value);
+                return;
+            }
+            return error.MissingContentType;
+        }
+        try std.testing.expectEqual(@as(u16, 401), view.status);
+        try std.testing.io.sleep(.fromMilliseconds(20), .awake);
+    }
+    return error.JwksRouteTimeout;
+}

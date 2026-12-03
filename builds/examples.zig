@@ -37,9 +37,17 @@ pub fn inject(
     sanitizer: sanitizers.Config,
     sql_config: sql.Config,
     xev: *std.Build.Module,
+    auth_enabled: bool,
 ) void {
     for (examples) |example| {
         _ = add_example(b, target, optimize, module, sanitizer, example);
+    }
+    if (auth_enabled) {
+        _ = add_example(b, target, optimize, module, sanitizer, .{
+            .name = "auth_routes",
+            .source = "examples/auth_routes.zig",
+            .description = "Run the HTTPS session, bearer-token and JWKS routes",
+        });
     }
     if (target.result.os.tag == .linux) {
         const benchmark = add_example(b, target, optimize, module, sanitizer, .{

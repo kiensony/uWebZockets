@@ -3,6 +3,24 @@
 All notable changes to µWebZockets are documented in this file. The project
 uses Semantic Versioning.
 
+## [2.7.0] - Unreleased
+
+### Added
+
+- `-Dsessions=true` enables sealed session cookies, worker-local key rotation,
+  expiry, and session-bound CSRF tokens. `-Dsql=true` also enables the
+  PostgreSQL adapter for shared revocation.
+- `-Djwt=true` enables JWT verification with an explicit algorithm allowlist
+  and an optional worker-local HTTPS JWKS cache.
+
+### Changed
+
+- Rate-limit responses include `X-RateLimit-Remaining`. Worker-owned tables
+  preserve bounded eviction, and CORS validates the configured origins,
+  methods, credentials, and headers before sending preflight responses.
+- HTTP clients can configure a DNS authority for `Host` and TLS verification
+  while connecting to a numeric TCP peer.
+
 ## [2.6.0] - 2026-12-03
 
 ### Added

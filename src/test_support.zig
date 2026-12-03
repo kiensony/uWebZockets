@@ -1,10 +1,16 @@
 pub const fuzz_http_body = @import("fuzz_support.zig").fuzz_http_body;
+pub const fuzz_jwt = @import("fuzz_support.zig").fuzz_jwt;
+pub const fuzz_session_envelope = @import("fuzz_support.zig").fuzz_session_envelope;
 pub const streaming_request = @import("http/streaming_request.zig");
 pub const request_body = @import("http/request_body.zig");
 pub const public_api = @import("root.zig");
 pub const CApp = @import("c_api/types.zig").CApp;
 /// Public aliases keep example tests within the existing production type graph.
 pub const Request = public_api.Request;
+pub const Response = public_api.Response;
+pub const App = public_api.App;
+pub const sessions = public_api.sessions;
+pub const jwt = public_api.jwt;
 pub const AsyncResponse = public_api.AsyncResponse;
 pub const Server = public_api.Server;
 pub const ServerConfig = public_api.ServerConfig;

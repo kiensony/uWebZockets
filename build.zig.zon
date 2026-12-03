@@ -1,6 +1,6 @@
 .{
     .name = .uWebZockets,
-    .version = "2.6.0",
+    .version = "2.7.0",
     .fingerprint = 0xbbf152173cd23d48,
     .minimum_zig_version = "0.17.0",
     .dependencies = .{

@@ -1,6 +1,6 @@
 # OSS-Fuzz-compatible integration
 
-The integration builds nine independent libFuzzer entrypoints:
+The integration builds eleven independent libFuzzer entrypoints:
 
 - `http_framing` exercises fragmented HTTP/1 framing and parser bounds.
 - `multipart_streaming` exercises arbitrary input splits, payload acknowledgement,
@@ -12,6 +12,8 @@ The integration builds nine independent libFuzzer entrypoints:
 - `sql_parse` exercises PostgreSQL framing and bounded field decoding.
 - `proto_wire` checks bounded Protobuf field scans and borrowed byte ranges.
 - `grpc_frame` checks split gRPC envelopes and bounded message reassembly.
+- `jwt_compact` checks compact serialization and authenticated claims parsing.
+- `session_envelope` checks sealed-cookie framing and canonical base64url.
 
 Compile the sanitizer-coverage objects and run deterministic smoke inputs
 inside the repository Nix environment:
@@ -31,7 +33,7 @@ checked-out revision under test must be used.
 
 The repository is not assumed to be enrolled in the hosted OSS-Fuzz service.
 `.clusterfuzzlite/` uses the same builder against the exact checked-out revision
-in CI. ClusterFuzzLite's bad-build check verifies that all nine targets link
+in CI. ClusterFuzzLite's bad-build check verifies that all eleven targets link
 and start in the OSS-Fuzz runner, then a bounded batch run exercises each
 target.
 

@@ -23,6 +23,7 @@ pub fn inject(
     xev: *std.Build.Module,
     sql_config: sql.Config,
     protocol_packages: protocol_modules.Modules,
+    auth_enabled: bool,
 ) Steps {
     add_compliance_server(
         b,
@@ -89,6 +90,15 @@ pub fn inject(
     test_module.addImport("http2", http2_module);
     test_module.addImport("http2_hpack", http2_hpack_module);
     test_module.addImport("test_support", test_support);
+    if (auth_enabled) {
+        const auth_routes = b.createModule(.{
+            .root_source_file = b.path("examples/auth_routes.zig"),
+            .target = target,
+            .optimize = optimize,
+        });
+        auth_routes.addImport("uWebZockets", test_support);
+        test_module.addImport("auth_routes", auth_routes);
+    }
     if (sql_config.enabled) {
         const arena_module = b.createModule(.{
             .root_source_file = b.path("examples/sql_httparena.zig"),

@@ -184,19 +184,22 @@ build, and a full-suite run. The decision is repeated in
 [roadmap](https://github.com/farbenbuilds/uWebZockets/wiki/roadmap).
 
 The fuzz job runs Zig's native fuzzer for 100,000 iterations over bounded
-HTTP, multipart streaming, HTTP/3 metadata, WebSocket extension, and zslay receive-state targets.
+HTTP, multipart streaming, HTTP/3 metadata, WebSocket extension, zslay receive-state,
+JWT compact, and session envelope targets.
+`zig build auth-fuzz --fuzz=100K -Doptimize=safe -j1` runs separate bounded
+Smith campaigns for JWT and session envelopes.
 Seed corpora include valid, fragmented, malformed, and control-frame inputs.
-It separately compiles the nine sanitizer-coverage libFuzzer objects used by
+It separately compiles the eleven sanitizer-coverage libFuzzer objects used by
 OSS-Fuzz for HTTP framing, WebSocket masking, QUIC packet boundaries, query
-parsing, cookie parsing, incremental multipart parsing, SQL, Protobuf, and
-gRPC.
+parsing, cookie parsing, incremental multipart parsing, SQL, Protobuf, gRPC,
+JWT compact tokens, and session envelopes.
 
 ## OSS-Fuzz compatibility
 
 The reusable `oss_fuzz.yml` workflow uses ClusterFuzzLite, so it does not
 assume or claim enrollment in the hosted OSS-Fuzz service. Its external-project
 Docker build copies the exact revision under test, verifies the Zig 0.17.0
-archive checksum, builds all nine `LLVMFuzzerTestOneInput` entrypoints, links
+archive checksum, builds all eleven `LLVMFuzzerTestOneInput` entrypoints, links
 them with the OSS-Fuzz-provided Clang flags and libFuzzer engine, and retains
 all targets for the bad-build check. A bounded batch then executes every target
 in the OSS-Fuzz runner environment.
@@ -400,7 +403,7 @@ the same tag.
 - Run formatting, convention, and documentation link checks.
 - Run Debug tests and safe/fast build checks.
 - Run the native Linux ASan/UBSan/LeakSanitizer and MSan passes.
-- Run the ClusterFuzzLite bad-build check and bounded batch for all nine
+- Run the ClusterFuzzLite bad-build check and bounded batch for all eleven
   OSS-Fuzz targets.
 - Run Autobahn and h1spec compliance.
 - Verify third-party revisions and licenses. For a libxev fork pin, resolve the

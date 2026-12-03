@@ -35,6 +35,11 @@ from the package. Enable the native HTTP/2 gRPC profile with `-Dgrpc=true` and
 import `uz.grpc`. The gRPC option also enables the codec.
 [Protobuf contract](docs/proto.md) · [gRPC contract](docs/grpc.md) · [gRPC application guide](https://github.com/farbenbuilds/uWebZockets/wiki/grpc)
 
+Enable sealed-cookie sessions with `-Dsessions=true` and signed JWT
+verification with `-Djwt=true`. Either option can be used independently.
+Sessions can use PostgreSQL for shared revocation when `-Dsql=true` is also set.
+[Sessions guide](https://github.com/farbenbuilds/uWebZockets/wiki/sessions) · [JWT and JWKS guide](https://github.com/farbenbuilds/uWebZockets/wiki/jwt)
+
 The optional SQLite backend additionally requires `-Dsqlite=true` and uses
 the documented SQL-ALLOC-001 exception for upstream C allocations. The SQL
 feature still has an open strict allocation gate for PostgreSQL TLS:
@@ -350,7 +355,7 @@ normal shutdown path; clusters use `Cluster.catch_shutdown_signals()`.
 ## Terminal development log
 
 `with_dev_log(true)` prints the `µWEBZOCKETS` wordmark and a Vite-style ready
-summary before the first accepting listener: `µWebZockets v2.6.0  ready in
+summary before the first accepting listener: `µWebZockets v2.7.0  ready in
 0.6 ms` followed by the `→ Local:` line; the elapsed time scales
 through nanoseconds, microseconds, milliseconds, and seconds. The wordmark
 collapses to a one-line `µWebZockets` mark when the terminal is narrower than
