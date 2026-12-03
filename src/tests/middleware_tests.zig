@@ -1,4 +1,4 @@
-//! Middleware suite for authentication and rate limiting.
+//! Middleware suite for authentication, browser policy, and rate limiting.
 const std = @import("std");
 const support = @import("test_support");
 
@@ -77,6 +77,132 @@ fn header_request(name: []const u8, value: []const u8) Request {
     request.header_values[0] = value;
     request.header_count = 1;
     return request;
+}
+
+fn run_cors(options: middleware.CorsOptions, request: *Request, capture: *ResponseCapture) !void {
+    var policy = middleware.cors(options);
+    var response = Response{ .target = .{ .http3 = capture.target() } };
+    const result = middleware.Cors.handler(&policy, request, &response);
+    if (result == .continue_dispatch) try response.end("200 OK", "");
+}
+
+test "CORS: credentialed preflight matches explicit policy and varies on all inputs" {
+    var request = header_request("Origin", "https://example.com");
+    request.method = "OPTIONS";
+    try request.add_header("Access-Control-Request-Method", "PUT");
+    try request.add_header("Access-Control-Request-Headers", "x-request-id, X-Mode");
+    const policy: middleware.CorsOptions = .{
+        .origins = &.{"https://example.com"},
+        .methods = &.{ .get, .put },
+        .allow_headers = &.{ "X-Request-Id", "x-mode" },
+        .allow_credentials = true,
+        .max_age = 60,
+    };
+    var capture = ResponseCapture{};
+    try run_cors(policy, &request, &capture);
+    try std.testing.expectEqualStrings("204 No Content", capture.status_line());
+    for ([_][]const u8{
+        "Access-Control-Allow-Origin: https://example.com\r\n",
+        "Access-Control-Allow-Credentials: true\r\n",
+        "Access-Control-Allow-Methods: GET, PUT\r\n",
+        "Access-Control-Allow-Headers: X-Request-Id, x-mode\r\n",
+        "Access-Control-Max-Age: 60\r\n",
+        "Vary: Origin, Access-Control-Request-Method, Access-Control-Request-Headers\r\n",
+    }) |field| try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), field) != null);
+}
+
+test "CORS: wildcard origin allows public access and credentials require explicit origins" {
+    var request = header_request("Origin", "https://example.com");
+    request.method = "GET";
+    var capture = ResponseCapture{};
+    try run_cors(.{ .origins = &.{"*"} }, &request, &capture);
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Origin: *\r\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Credentials") == null);
+
+    capture = .{};
+    try run_cors(.{ .origins = &.{"*"}, .allow_credentials = true }, &request, &capture);
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Origin") == null);
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Vary: Origin\r\n") != null);
+}
+
+test "CORS: wildcard request headers require explicit Authorization" {
+    var request = header_request("Origin", "https://example.com");
+    request.method = "OPTIONS";
+    try request.add_header("Access-Control-Request-Method", "PATCH");
+    try request.add_header("Access-Control-Request-Headers", "X-Mode");
+    const policy: middleware.CorsOptions = .{
+        .origins = &.{"https://example.com"},
+        .methods = &.{.any},
+        .allow_headers = &.{"*"},
+    };
+    var capture = ResponseCapture{};
+    try run_cors(policy, &request, &capture);
+    try std.testing.expectEqualStrings("204 No Content", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Methods: PATCH\r\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Headers: *\r\n") != null);
+
+    request.header_values[2] = "Authorization";
+    capture = .{};
+    try run_cors(policy, &request, &capture);
+    try std.testing.expectEqualStrings("403 Forbidden", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Origin") == null);
+}
+
+test "CORS: duplicate preflight fields stop dispatch before granting permission" {
+    const names = [_][]const u8{ "origin", "access-control-request-method", "access-control-request-headers" };
+    const values = [_][]const u8{ "https://example.com", "POST", "X-Mode" };
+    for (names, values) |duplicate_name, duplicate_value| {
+        var request = Request{ .method = "OPTIONS" };
+        for (names, values) |name, value| try request.add_header(name, value);
+        try request.add_header(duplicate_name, duplicate_value);
+        var capture = ResponseCapture{};
+        try run_cors(.{ .origins = &.{"https://example.com"}, .allow_headers = &.{"x-mode"} }, &request, &capture);
+        try std.testing.expectEqualStrings("403 Forbidden", capture.status_line());
+        try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Origin") == null);
+    }
+}
+
+test "CORS: a disallowed actual method reaches the route without CORS permission" {
+    var request = header_request("Origin", "https://example.com");
+    request.method = "PUT";
+    var capture = ResponseCapture{};
+    try run_cors(.{ .origins = &.{"https://example.com"}, .methods = &.{.get} }, &request, &capture);
+    try std.testing.expectEqualStrings("200 OK", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Allow-Origin") == null);
+}
+
+test "CORS: configured header names must be individual tokens" {
+    var request = header_request("Origin", "https://example.com");
+    request.method = "GET";
+    var capture = ResponseCapture{};
+    try run_cors(.{ .origins = &.{"https://example.com"}, .expose_headers = &.{"x bad"} }, &request, &capture);
+    try std.testing.expectEqualStrings("500 Internal Server Error", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Access-Control-Expose-Headers") == null);
+}
+
+test "security headers: default policy emits the four roadmap fields once" {
+    var capture = ResponseCapture{};
+    var response = Response{ .target = .{ .http3 = capture.target() } };
+    var request = Request{};
+    var policy = middleware.security_headers(.{});
+    try std.testing.expectEqual(support.radix.MiddlewareResult.continue_dispatch, middleware.SecurityHeaders.handler(&policy, &request, &response));
+    try response.end("200 OK", "");
+    for ([_][]const u8{
+        "Strict-Transport-Security: max-age=31536000; includeSubDomains\r\n",
+        "X-Content-Type-Options: nosniff\r\n",
+        "X-Frame-Options: DENY\r\n",
+        "Content-Security-Policy: default-src 'self'\r\n",
+    }) |field| try std.testing.expectEqual(@as(usize, 1), std.mem.count(u8, capture.header_bytes(), field));
+}
+
+test "security headers: invalid field value stops dispatch" {
+    var capture = ResponseCapture{};
+    var response = Response{ .target = .{ .http3 = capture.target() } };
+    var request = Request{};
+    var policy = middleware.security_headers(.{ .content_security_policy = "invalid\r" });
+    try std.testing.expectEqual(support.radix.MiddlewareResult.stop, middleware.SecurityHeaders.handler(&policy, &request, &response));
+    try std.testing.expectEqualStrings("500 Internal Server Error", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Content-Security-Policy") == null);
 }
 
 fn run_auth(handler: *middleware.Auth, request: *Request, capture: *ResponseCapture) !support.radix.MiddlewareResult {
@@ -340,6 +466,7 @@ test "rate limit: a zero rate omits Retry-After because no retry arrives" {
         try run_rate_limit(&limiter, &request, &rejected_capture),
     );
     try std.testing.expectEqualStrings("429 Too Many Requests", rejected_capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, rejected_capture.header_bytes(), "X-RateLimit-Remaining: 0\r\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, rejected_capture.header_bytes(), "Retry-After") == null);
 }
 
@@ -366,6 +493,7 @@ test "rate limit: handler allows the burst then rejects with Retry-After" {
         try run_rate_limit(&limiter, &request, &rejected_capture),
     );
     try std.testing.expectEqualStrings("429 Too Many Requests", rejected_capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, rejected_capture.header_bytes(), "X-RateLimit-Remaining: 0\r\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, rejected_capture.header_bytes(), "Retry-After: 1\r\n") != null);
     try std.testing.expectEqual(@as(usize, 0), rejected_capture.body_len);
     try std.testing.expectEqual(@as(u64, 7), buckets[0].key);
@@ -517,7 +645,37 @@ test "rate limit: an empty bucket table fails closed" {
         try run_rate_limit(&limiter, &request, &capture),
     );
     try std.testing.expectEqualStrings("429 Too Many Requests", capture.status_line());
+    try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "X-RateLimit-Remaining: 0\r\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, capture.header_bytes(), "Retry-After: 1\r\n") != null);
+}
+
+test "rate limit: App cluster workers consume independent budgets for the same key" {
+    const App = support.app.configured_app(1, 1024, 4096);
+    const config = comptime support.config.default_config.with(.{
+        .max_connections = 1,
+        .max_ws_message_size = 1024,
+        .write_queue_size = 4096,
+    });
+    const options: middleware.RateLimitOptions = .{ .rate_per_second = 0, .burst = 1, .key_constant = 51 };
+    var group = try App.cluster(2).init_with_options(std.testing.allocator, std.testing.io, config, .{ .cpu_affinity = false });
+    defer group.deinit();
+
+    var shards: [2]middleware.RateLimitWorker(1) = @splat(.{});
+    for (&shards, 0..) |*shard, index| {
+        const worker = group.worker(index) orelse return error.TestUnexpectedResult;
+        try shard.init(std.testing.io, options);
+        _ = try worker.use(&shard.limiter, middleware.RateLimit.handler);
+    }
+
+    for (0..2) |index| {
+        const worker = group.worker(index).?;
+        var request = Request{ .method = "GET" };
+        var capture = ResponseCapture{};
+        var response = Response{ .target = .{ .http3 = capture.target() } };
+        try std.testing.expectEqual(support.radix.MiddlewareResult.continue_dispatch, worker.router.run_middleware(&request, &response));
+        try std.testing.expectEqual(support.radix.MiddlewareResult.stop, worker.router.run_middleware(&request, &response));
+        try std.testing.expectEqualStrings("429 Too Many Requests", capture.status_line());
+    }
 }
 
 test "rate limit: indexed table evicts exact oldest with lowest-index tie break" {

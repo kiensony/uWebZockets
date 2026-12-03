@@ -1,8 +1,11 @@
 const std = @import("std");
 const Request = @import("request.zig").Request;
 const Response = @import("response.zig").Response;
+const is_tchar = @import("response_fields.zig").is_tchar;
 const radix = @import("../router/radix.zig");
 
+/// CORS policy. Origins match exactly. An origin or header wildcard grants
+/// public access only when credentials are disabled.
 pub const CorsOptions = struct {
     origins: []const []const u8,
     methods: []const radix.HttpMethod = &.{ .get, .head, .post },
@@ -17,66 +20,78 @@ pub const Cors = struct {
 
     pub fn handler(context: *anyopaque, request: *Request, response: *Response) radix.MiddlewareResult {
         const self: *const Cors = @ptrCast(@alignCast(context));
-        const origin = request.get_unique_header("origin") orelse return .continue_dispatch;
-        if (!contains_exact(self.options.origins, origin)) return .continue_dispatch;
-
-        response.append_header("Access-Control-Allow-Origin", origin) catch {
+        return apply_cors(self.options, request, response) catch {
             fail_response(response);
             return .stop;
         };
-        response.append_header("Vary", "Origin") catch {
-            fail_response(response);
-            return .stop;
-        };
-        if (self.options.allow_credentials) {
-            response.append_header("Access-Control-Allow-Credentials", "true") catch {
-                fail_response(response);
-                return .stop;
-            };
-        }
-        append_list(response, "Access-Control-Expose-Headers", self.options.expose_headers) catch {
-            fail_response(response);
-            return .stop;
-        };
-
-        if (!std.mem.eql(u8, request.method, "OPTIONS")) return .continue_dispatch;
-        const requested_method = request.get_unique_header("access-control-request-method") orelse {
-            return .continue_dispatch;
-        };
-        const method = radix.HttpMethod.parse(requested_method) orelse {
-            response.end_best_effort("403 Forbidden", "");
-            return .stop;
-        };
-        if (!contains_method(self.options.methods, method) or
-            !requested_headers_allowed(request, self.options.allow_headers))
-        {
-            response.end_best_effort("403 Forbidden", "");
-            return .stop;
-        }
-
-        append_methods(response, self.options.methods) catch {
-            fail_response(response);
-            return .stop;
-        };
-        append_list(response, "Access-Control-Allow-Headers", self.options.allow_headers) catch {
-            fail_response(response);
-            return .stop;
-        };
-        if (self.options.max_age) |max_age| {
-            var value_buffer: [16]u8 = undefined;
-            const value = std.fmt.bufPrint(&value_buffer, "{d}", .{max_age}) catch {
-                fail_response(response);
-                return .stop;
-            };
-            response.append_header("Access-Control-Max-Age", value) catch {
-                fail_response(response);
-                return .stop;
-            };
-        }
-        response.end_best_effort("204 No Content", "");
-        return .stop;
     }
 };
+
+fn apply_cors(options: CorsOptions, request: *const Request, response: *Response) !radix.MiddlewareResult {
+    if (options.origins.len == 0) return .continue_dispatch;
+    const options_request = std.mem.eql(u8, request.method, "OPTIONS");
+    // Even a denial, or a cached response to a request without Origin, can
+    // have a different CORS result when these fields change.
+    try response.append_header("Vary", if (options_request)
+        "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+    else
+        "Origin");
+    const origin = allowed_origin(options, request);
+    if (options_request and request.get_header("access-control-request-method") != null) {
+        try preflight(options, request, response, origin);
+        return .stop;
+    }
+
+    const allowed = origin orelse return .continue_dispatch;
+    const method = radix.HttpMethod.parse(request.method) orelse return .continue_dispatch;
+    if (!contains_method(options.methods, method)) return .continue_dispatch;
+    try append_list(response, "Access-Control-Expose-Headers", options.expose_headers);
+    try append_origin(response, allowed, options.allow_credentials);
+    return .continue_dispatch;
+}
+
+fn preflight(options: CorsOptions, request: *const Request, response: *Response, origin: ?[]const u8) !void {
+    const requested = request.get_unique_header("access-control-request-method") orelse "";
+    const method = radix.HttpMethod.parse(requested);
+    if (origin == null or method == null or !contains_method(options.methods, method.?) or
+        !requested_headers_allowed(request, options))
+    {
+        try response.end("403 Forbidden", "");
+        return;
+    }
+
+    try append_methods(response, options.methods, method.?);
+    try append_list(response, "Access-Control-Allow-Headers", options.allow_headers);
+    if (options.max_age) |max_age| {
+        var buffer: [10]u8 = undefined;
+        const value = try std.fmt.bufPrint(&buffer, "{d}", .{max_age});
+        try response.append_header("Access-Control-Max-Age", value);
+    }
+    try append_origin(response, origin.?, options.allow_credentials);
+    try response.end("204 No Content", "");
+}
+
+fn allowed_origin(options: CorsOptions, request: *const Request) ?[]const u8 {
+    const origin = request.get_unique_header("origin") orelse return null;
+    if (!valid_origin(origin)) return null;
+    if (contains_exact(options.origins, origin)) return origin;
+    if (!options.allow_credentials and contains_exact(options.origins, "*")) return "*";
+    return null;
+}
+
+fn valid_origin(origin: []const u8) bool {
+    if (std.mem.eql(u8, origin, "null")) return true;
+    if (origin.len > 512) return false;
+    for (origin) |byte| if (byte <= ' ' or byte >= 127 or byte == ',' or byte == '\\') return false;
+    const uri = std.Uri.parse(origin) catch return false;
+    return uri.host != null and uri.user == null and uri.path.isEmpty() and
+        uri.query == null and uri.fragment == null;
+}
+
+fn append_origin(response: *Response, origin: []const u8, allow_credentials: bool) !void {
+    try response.append_header("Access-Control-Allow-Origin", origin);
+    if (allow_credentials) try response.append_header("Access-Control-Allow-Credentials", "true");
+}
 
 pub fn cors(options: CorsOptions) Cors {
     return .{ .options = options };
@@ -291,24 +306,35 @@ pub const RateLimitIndexSlot = @import("rate_limit.zig").RateLimitIndexSlot;
 pub const RateLimitLink = @import("rate_limit.zig").RateLimitLink;
 pub const RateLimitTable = @import("rate_limit.zig").RateLimitTable;
 pub const RateLimit = @import("rate_limit.zig").RateLimit;
+pub const RateLimitWorker = @import("rate_limit.zig").rate_limit_worker;
 pub const rate_limit = @import("rate_limit.zig").rate_limit;
 pub const rate_limit_indexed = @import("rate_limit.zig").rate_limit_indexed;
 pub const rate_limit_step = @import("rate_limit.zig").rate_limit_step;
 pub const fnv1a_64 = @import("rate_limit.zig").fnv1a_64;
 
-fn requested_headers_allowed(request: *const Request, allowed: []const []const u8) bool {
-    const value = request.get_unique_header("access-control-request-headers") orelse return true;
+fn requested_headers_allowed(request: *const Request, options: CorsOptions) bool {
+    const name = "access-control-request-headers";
+    const value = request.get_unique_header(name) orelse return request.get_header(name) == null;
+    const wildcard = !options.allow_credentials and contains_exact(options.allow_headers, "*");
     var headers = std.mem.splitScalar(u8, value, ',');
     while (headers.next()) |raw_header| {
         const header = std.mem.trim(u8, raw_header, " \t");
-        var found = false;
-        for (allowed) |candidate| {
-            if (!std.ascii.eqlIgnoreCase(candidate, header)) continue;
-            found = true;
-            break;
-        }
-        if (!found) return false;
+        if (!valid_field_token(header)) return false;
+        // Fetch requires Authorization to match explicitly even with `*`.
+        if (wildcard and !std.ascii.eqlIgnoreCase(header, "Authorization")) continue;
+        if (!contains_field_name(options.allow_headers, header)) return false;
     }
+    return true;
+}
+
+fn contains_field_name(names: []const []const u8, expected: []const u8) bool {
+    for (names) |name| if (std.ascii.eqlIgnoreCase(name, expected)) return true;
+    return false;
+}
+
+fn valid_field_token(value: []const u8) bool {
+    if (value.len == 0) return false;
+    for (value) |byte| if (!is_tchar(byte)) return false;
     return true;
 }
 
@@ -337,17 +363,20 @@ fn append_list(response: *Response, name: []const u8, values: []const []const u8
     try response.append_header(name, value);
 }
 
-fn append_methods(response: *Response, methods: []const radix.HttpMethod) !void {
+fn append_methods(response: *Response, methods: []const radix.HttpMethod, requested: radix.HttpMethod) !void {
     var names: [10][]const u8 = undefined;
     if (methods.len > names.len) return error.TooManyCorsMethods;
-    for (methods, 0..) |method, index| names[index] = method.name();
+    for (methods, 0..) |method, index| {
+        if (method == .any) return response.append_header("Access-Control-Allow-Methods", requested.name());
+        names[index] = method.name();
+    }
     try append_list(response, "Access-Control-Allow-Methods", names[0..methods.len]);
 }
 
 fn format_list(buffer: []u8, values: []const []const u8) ![]const u8 {
     var offset: usize = 0;
     for (values, 0..) |value, index| {
-        if (std.mem.indexOfAny(u8, value, "\r\n,") != null) return error.InvalidHeaderValue;
+        if (!valid_field_token(value)) return error.InvalidHeaderValue;
         const separator = if (index == 0) "" else ", ";
         if (separator.len + value.len > buffer.len - offset) return error.BufferTooSmall;
         @memcpy(buffer[offset..][0..separator.len], separator);

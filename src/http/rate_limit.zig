@@ -440,6 +440,29 @@ pub fn rate_limit_indexed(
     };
 }
 
+/// Returns bounded storage for one worker's indexed rate limiter.
+/// Allocate one instance per worker and initialize it in its final location
+/// before passing `&worker.limiter` to `app.use`. The instance must stay
+/// fixed and live for the lifetime of that worker's middleware registration.
+pub fn rate_limit_worker(comptime capacity: usize) type {
+    if (capacity == 0 or capacity > no_index / 2) {
+        @compileError("rate limiter worker capacity must fit the bounded table and index");
+    }
+
+    return struct {
+        limiter: RateLimit = undefined,
+        buckets: [capacity]RateLimitBucket = undefined,
+        slots: [2 * capacity]RateLimitIndexSlot = undefined,
+        links: [capacity]RateLimitLink = undefined,
+
+        /// Starts a fresh token budget in caller-owned storage.
+        pub fn init(self: *@This(), io: std.Io, options: RateLimitOptions) RateLimitTable.InitError!void {
+            self.buckets = @splat(.{});
+            self.limiter = try rate_limit_indexed(io, options, &self.buckets, &self.slots, &self.links);
+        }
+    };
+}
+
 /// Refills one token bucket from monotonic time and charges one token.
 ///
 /// Pure: the handler passes caller-owned bucket fields and the current
@@ -599,6 +622,10 @@ pub fn fnv1a_64(bytes: []const u8) u64 {
 }
 
 fn reject_limited(response: *Response, retry_after: u64) void {
+    response.append_header("X-RateLimit-Remaining", "0") catch {
+        fail_response(response);
+        return;
+    };
     if (retry_after != 0) {
         var buffer: [20]u8 = undefined;
         const value = std.fmt.bufPrint(&buffer, "{d}", .{retry_after}) catch {
