@@ -25,6 +25,8 @@ pub fn inject(
     if (h2_max_streams < 8 or h2_max_streams > 128) @panic("-Dh2-max-streams must be between 8 and 128");
     const module_options = b.addOptions();
     module_options.addOption(usize, "h2_max_streams", h2_max_streams);
+    const sessions_enabled = b.option(bool, "sessions", "Enable sealed cookie sessions") orelse false;
+    module_options.addOption(bool, "sessions", sessions_enabled);
     const sql_config = sql.configure(b, target, optimize, sanitizer, module_options);
     const zslay_dependency = b.dependency("zslay", .{ .target = target, .optimize = optimize });
     const xev_dependency = b.dependency("libxev", .{ .target = target, .optimize = optimize });

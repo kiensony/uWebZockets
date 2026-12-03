@@ -238,11 +238,15 @@ test "config: default slab carries the router region at the end" {
     // AsyncTarget beside its generation and lifecycle state.
     // Five kqueue completions save 80 bytes per connection versus Linux.
     // The parking action union saves eight bytes in each of nine slots.
-    const expected_total: usize = switch (builtin.os.tag) {
+    const baseline_total: usize = switch (builtin.os.tag) {
         .macos => 689_731_200,
         .windows => 690_312_832,
         else => 689_821_312,
     };
+    // The opt-in session binding adds one pointer to the HTTP/1 request and
+    // each of the eight HTTP/2 stream requests.
+    const session_bytes = if (@import("module_options").sessions) config.max_connections * 9 * @sizeOf(usize) else 0;
+    const expected_total = baseline_total + session_bytes;
     if (comptime support.tcp.max_http2_streams == 8) {
         comptime std.debug.assert(total == expected_total);
         try std.testing.expectEqual(expected_total, total);

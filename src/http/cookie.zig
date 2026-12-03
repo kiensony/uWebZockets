@@ -122,6 +122,19 @@ pub fn find(header: []const u8, name: []const u8) ?[]const u8 {
 /// One raw cookie pair.
 pub const Pair = struct { name: []const u8, value: []const u8 };
 
+/// Finds one well-formed occurrence of `name`, rejecting ambiguous values.
+pub fn find_unique(header: []const u8, name: []const u8) error{InvalidCookie}!?[]const u8 {
+    if (!valid_name(name)) return error.InvalidCookie;
+    var found: ?[]const u8 = null;
+    var pairs = iterator(header);
+    while (pairs.next_raw()) |pair| {
+        if (!std.mem.eql(u8, pair.name, name)) continue;
+        if (found != null or !valid_value(pair.value)) return error.InvalidCookie;
+        found = pair.value;
+    }
+    return found;
+}
+
 /// Iterator over the valid pairs of a single Cookie field.
 pub const Iterator = struct {
     header: []const u8,
@@ -129,6 +142,13 @@ pub const Iterator = struct {
 
     /// Advances to the next well-formed pair, skipping malformed ones.
     pub fn next(self: *Iterator) ?Pair {
+        while (self.next_raw()) |pair| {
+            if (valid_name(pair.name) and valid_value(pair.value)) return pair;
+        }
+        return null;
+    }
+
+    fn next_raw(self: *Iterator) ?Pair {
         while (self.offset < self.header.len) {
             const rest = self.header[self.offset..];
             const separator = std.mem.indexOfScalar(u8, rest, ';') orelse rest.len;
@@ -137,7 +157,6 @@ pub const Iterator = struct {
             const equals = std.mem.indexOfScalar(u8, raw_pair, '=') orelse continue;
             const name = std.mem.trim(u8, raw_pair[0..equals], " \t");
             const value = std.mem.trim(u8, raw_pair[equals + 1 ..], " \t");
-            if (!valid_name(name) or !valid_value(value)) continue;
             return .{ .name = name, .value = value };
         }
         return null;

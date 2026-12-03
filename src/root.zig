@@ -2,6 +2,8 @@
 
 /// Optional bounded per-worker SQL module, enabled with `-Dsql=true`.
 pub const sql = if (@import("module_options").sql) @import("sql/root.zig") else struct {};
+/// Optional sealed-cookie sessions, enabled with `-Dsessions=true`.
+pub const sessions = if (@import("module_options").sessions) @import("sessions/root.zig") else struct {};
 /// Explicit lifecycle hooks for worker-owned optional modules.
 pub const modules = @import("modules/service.zig");
 /// Bounded stream lifecycle and output for optional HTTP/2 profiles.

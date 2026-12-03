@@ -42,6 +42,8 @@ const ebpf_module = @import("../observability/ebpf.zig");
 const xdp_transport_module = @import("../xdp/transport.zig");
 const http_rejection = @import("../http/rejection.zig");
 const http2_profile = @import("../http2/profile.zig");
+const sessions_enabled = @import("module_options").sessions;
+const session_module = if (sessions_enabled) @import("../sessions/root.zig") else struct {};
 /// Worker-local resource registration and lifecycle contracts.
 pub const module_service = @import("../modules/service.zig");
 
@@ -178,6 +180,8 @@ pub fn configured_app_with_route_params(
         worker_index: usize = 0,
         worker_config: config_module.ServerConfig = default_config,
         services: module_service.Registry = .{},
+        session_config: if (sessions_enabled) ?session_module.Config else void = if (sessions_enabled) null else {},
+        session_worker: if (sessions_enabled) session_module.Worker else void = if (sessions_enabled) .{} else {},
         service_timer: ?xev.Timer = null,
         service_completion: xev.Completion = .{},
         service_timer_active: bool = false,
@@ -695,6 +699,47 @@ pub fn configured_app_with_route_params(
                 return error.ServiceRegistrationClosed;
             }
             try self.services.provide(hooks);
+        }
+
+        /// Installs one worker-local session service and binds Request.session.
+        /// Register after placing the App at its stable worker address.
+        pub fn sessions(self: *Self, config: if (sessions_enabled) session_module.Config else void) !*Self {
+            if (!sessions_enabled) @compileError("App.sessions requires -Dsessions=true");
+            try self.ensure_routes_mutable();
+            if (self.session_config != null) return error.SessionAlreadyConfigured;
+            if (self.router.middleware_count == self.router.middleware.len) return error.MiddlewareCapacityReached;
+            try self.provide(.{
+                .name = "sessions",
+                .context = self,
+                .start = start_sessions,
+                .stop = stop_sessions,
+                .deinit = deinit_sessions,
+            });
+            self.session_config = config;
+            try self.router.use(&self.session_worker, bind_session);
+            return self;
+        }
+
+        fn start_sessions(context: *anyopaque, worker: *const module_service.WorkerContext) module_service.ServiceError!void {
+            const self: *Self = @ptrCast(@alignCast(context));
+            const config = self.session_config orelse return error.InvalidConfiguration;
+            self.session_worker.start(config, worker.worker_index) catch return error.InvalidConfiguration;
+            self.session_config = null;
+        }
+
+        fn stop_sessions(_: *anyopaque, _: *const module_service.WorkerContext) void {
+            // The worker owns no completions. Keep its keys until dispatch drains.
+        }
+
+        fn deinit_sessions(context: *anyopaque) void {
+            const self: *Self = @ptrCast(@alignCast(context));
+            self.session_worker.deinit();
+            self.session_config = null;
+        }
+
+        fn bind_session(context: *anyopaque, request: *Request, _: *Response) radix.MiddlewareResult {
+            request.session_worker = @ptrCast(@alignCast(context));
+            return .continue_dispatch;
         }
 
         /// Installs one worker-local HTTP/2 profile before any listener binds.

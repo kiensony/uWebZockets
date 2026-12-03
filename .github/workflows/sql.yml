@@ -43,7 +43,7 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-        run: nix develop "path:." -c sh scripts/test_sql.sh -Doptimize=safe -Dsanitize=${{ matrix.sanitize }} --summary all
+        run: nix develop "path:." -c sh scripts/test_sql.sh -Dsessions=true -Doptimize=safe -Dsanitize=${{ matrix.sanitize }} --summary all
       - name: Compile a filtered SQL package consumer
         if: matrix.sanitize == false
         run: nix develop "path:." -c sh scripts/check_package_paths.sh -Dsql=true -Dsqlite=true
