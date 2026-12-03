@@ -30,6 +30,9 @@ pub const Header = struct {
 pub const Request = struct {
     method: Method = .get,
     host: []const u8,
+    /// DNS authority for Host, SNI, and TLS hostname verification. The port
+    /// comes from FetchOptions. The TCP connection still uses `host`.
+    authority: ?[]const u8 = null,
     path: []const u8 = "/",
     headers: []const Header = &.{},
     body: []const u8 = "",
@@ -42,8 +45,9 @@ pub const TlsOptions = struct {
     /// PEM bundle loaded into the BoringSSL trust store. BoringSSL ships no
     /// default store, so verification without this path fails closed.
     ca_path: ?[:0]const u8 = null,
-    /// SNI and certificate hostname checked during verification.
-    server_name: []const u8,
+    /// Name used when Request.authority is absent. If both are supplied,
+    /// they must name the same host.
+    server_name: []const u8 = "",
 };
 
 /// Timeouts and bounded response capacity for one fetch.

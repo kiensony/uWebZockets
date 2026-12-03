@@ -1,5 +1,6 @@
 comptime {
     const module_options = @import("module_options");
+    if (module_options.jwt) _ = @import("jwt_tests.zig");
     if (module_options.sessions) _ = @import("sessions_tests.zig");
     if (module_options.sessions and module_options.sql) _ = @import("session_postgres_tests.zig");
     _ = @import("sql_migrate_tests.zig");

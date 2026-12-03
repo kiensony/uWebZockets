@@ -52,6 +52,8 @@ pub fn method_name(method: Method) []const u8 {
 pub fn write_head(request: Request, options: HeadOptions, out: []u8) HeadError![]const u8 {
     if (!valid_path(request.path)) return error.InvalidPath;
     if (!valid_host(request.host)) return error.InvalidHost;
+    const host = request.authority orelse request.host;
+    if (request.authority != null and !valid_authority(host)) return error.InvalidHost;
 
     var writer = std.Io.Writer.fixed(out);
 
@@ -59,7 +61,7 @@ pub fn write_head(request: Request, options: HeadOptions, out: []u8) HeadError![
     writer.writeAll(" ") catch return error.HeadTooLarge;
     writer.writeAll(request.path) catch return error.HeadTooLarge;
     writer.writeAll(" HTTP/1.1\r\nHost: ") catch return error.HeadTooLarge;
-    write_host(&writer, request.host, options.port, options.tls) catch return error.HeadTooLarge;
+    write_host(&writer, host, options.port, options.tls) catch return error.HeadTooLarge;
     writer.writeAll("\r\n") catch return error.HeadTooLarge;
 
     if (request.body.len > 0) {
@@ -117,6 +119,20 @@ pub fn valid_host(host: []const u8) bool {
     if (host.len == 0) return false;
     for (host) |byte| {
         if (byte <= 0x20 or byte == 0x7f or byte == '/') return false;
+    }
+    return true;
+}
+
+/// Accepts bounded ASCII DNS names, including configured single-label names.
+pub fn valid_authority(name: []const u8) bool {
+    if (name.len == 0 or name.len > 253) return false;
+    var labels = std.mem.splitScalar(u8, name, '.');
+    while (labels.next()) |label| {
+        if (label.len == 0 or label.len > 63) return false;
+        if (!std.ascii.isAlphanumeric(label[0]) or !std.ascii.isAlphanumeric(label[label.len - 1])) return false;
+        for (label) |byte| {
+            if (!std.ascii.isAlphanumeric(byte) and byte != '-') return false;
+        }
     }
     return true;
 }

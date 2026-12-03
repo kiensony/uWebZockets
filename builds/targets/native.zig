@@ -26,7 +26,9 @@ pub fn inject(
     const module_options = b.addOptions();
     module_options.addOption(usize, "h2_max_streams", h2_max_streams);
     const sessions_enabled = b.option(bool, "sessions", "Enable sealed cookie sessions") orelse false;
+    const jwt_enabled = b.option(bool, "jwt", "Enable JWT verification and JWKS") orelse false;
     module_options.addOption(bool, "sessions", sessions_enabled);
+    module_options.addOption(bool, "jwt", jwt_enabled);
     const sql_config = sql.configure(b, target, optimize, sanitizer, module_options);
     const zslay_dependency = b.dependency("zslay", .{ .target = target, .optimize = optimize });
     const xev_dependency = b.dependency("libxev", .{ .target = target, .optimize = optimize });

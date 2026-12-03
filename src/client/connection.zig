@@ -148,7 +148,10 @@ pub const ClientConnection = struct {
         errdefer self.session.deinit();
         if (params.options.tls) |tls_options| {
             const ssl_ctx = params.ssl_ctx orelse return error.TlsUnavailable;
-            try self.session.init(ssl_ctx, tls_options.server_name, tls_options.verify);
+            const name = params.request.authority orelse tls_options.server_name;
+            if (params.request.authority != null and tls_options.server_name.len != 0 and
+                !std.ascii.eqlIgnoreCase(name, tls_options.server_name)) return error.AuthorityMismatch;
+            try self.session.init(ssl_ctx, name, tls_options.verify);
         }
 
         self.socket = try xev.TCP.init(address);
@@ -172,6 +175,11 @@ pub const ClientConnection = struct {
     /// Reports whether this slot is between fetch and callback.
     pub fn is_active(self: *const ClientConnection) bool {
         return self.active;
+    }
+
+    /// Cancels the active request and retains storage through its completion.
+    pub fn cancel(self: *ClientConnection) void {
+        if (self.active) self.fail(.closed, "request canceled");
     }
 
     /// Force-releases an active slot without delivering an outcome.

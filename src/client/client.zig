@@ -327,6 +327,7 @@ fn setup_failure_message(err: anyerror) []const u8 {
         error.ResponseBodyCapacityExceeded => "response body capacity exceeds the client bound",
         error.InvalidPath => "invalid request target",
         error.InvalidHost => "invalid host header value",
+        error.AuthorityMismatch => "TLS server name differs from the HTTP authority",
         error.InvalidHeaderName => "invalid request header name",
         error.InvalidHeaderValue => "invalid request header value",
         error.ReservedHeader => "request header is reserved by the builder",
