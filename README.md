@@ -6,6 +6,7 @@ See [CONTRACT.md](CONTRACT.md) for the guarantee and reproduction procedure.
 
 | Recorded UTC | Candidate | Candidate RPS | Baseline RPS | Ratio | Gate | Evidence |
 | --- | --- | ---: | ---: | ---: | --- | --- |
+| 2026-12-13T17:41:34Z | `4ed72d39bc35` | 227382.01 | 225268.93 | 1.0094 | pass | [record](records/2026/49140902712-1-4ed72d39bc35.json) |
 | 2026-12-12T18:17:43Z | `4ed72d39bc35` | 111076.03 | 105500.78 | 1.0528 | pass | [record](records/2026/49007434698-1-4ed72d39bc35.json) |
 | 2026-12-11T19:40:37Z | `4ed72d39bc35` | 107566.83 | 109628.55 | 0.9812 | pass | [record](records/2026/48857975081-1-4ed72d39bc35.json) |
 | 2026-12-10T18:18:23Z | `4ed72d39bc35` | 105652.67 | 102719.67 | 1.0286 | pass | [record](records/2026/48611297036-1-4ed72d39bc35.json) |
