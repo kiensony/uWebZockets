@@ -1,0 +1,13 @@
+Running 10s test @ http://127.0.0.1:3000/
+  2 threads and 64 connections
+  Thread Stats   Avg      Stdev     Max   +/- Stdev
+    Latency   265.33us   68.99us   8.98ms   98.71%
+    Req/Sec   119.17k     3.49k  124.69k    78.50%
+  Latency Distribution
+     50%  263.00us
+     75%  271.00us
+     90%  281.00us
+     99%  320.00us
+  2370879 requests in 10.00s, 293.94MB read
+Requests/sec: 237083.44
+Transfer/sec:     29.39MB
