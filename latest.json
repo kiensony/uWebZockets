@@ -4,7 +4,7 @@
     "formula": "candidate_median_rps >= baseline_median_rps * minimum_baseline_ratio",
     "minimum_baseline_ratio": 0.9,
     "passed": true,
-    "threshold_rps": 100262.043
+    "threshold_rps": 136684.47600000002
   },
   "methodology": {
     "build_optimize": "ReleaseFast",
@@ -32,36 +32,36 @@
     "git_ref": "refs/heads/main",
     "repository": "kiensony/uWebZockets",
     "run_attempt": 1,
-    "run_id": 51302783373,
-    "workflow_run_url": "https://github.com/kiensony/uWebZockets/actions/runs/51302783373"
+    "run_id": 51563293264,
+    "workflow_run_url": "https://github.com/kiensony/uWebZockets/actions/runs/51563293264"
   },
-  "record_id": "51302783373-1-4ed72d39bc35",
-  "recorded_at": "2026-12-23T10:09:36Z",
+  "record_id": "51563293264-1-4ed72d39bc35",
+  "recorded_at": "2026-12-24T10:24:50Z",
   "results": {
     "baseline": {
-      "median_rps": 111402.27,
+      "median_rps": 151871.64,
       "samples_rps": [
-        106513.94,
-        111402.27,
-        111850.1
+        150034.62,
+        151988.85,
+        151871.64
       ]
     },
     "candidate": {
-      "median_rps": 109717.37,
+      "median_rps": 144071.35,
       "samples_rps": [
-        95879.15,
-        116974.44,
-        109717.37
+        144071.35,
+        149603.83,
+        138717.98
       ]
     },
-    "candidate_to_baseline_ratio": 0.9848755326080877
+    "candidate_to_baseline_ratio": 0.9486389295591987
   },
   "runner": {
     "architecture": "X64",
-    "cpu_model": "AMD EPYC 7763 64-Core Processor",
+    "cpu_model": "AMD EPYC 9V45 96-Core Processor",
     "image": "ubuntu24/20261129.29.1",
     "kernel": "Linux 7.0.0-1020-azure #21~24.04.2-Ubuntu SMP PREEMPT Tue Nov 10 01:36:36 UTC 2026 x86_64 GNU/Linux",
-    "name": "GitHub Actions 1000001647",
+    "name": "GitHub Actions 1000001661",
     "os": "Linux"
   },
   "schema_version": 1,
