@@ -3,6 +3,25 @@
 All notable changes to µWebZockets are documented in this file. The project
 uses Semantic Versioning.
 
+## [3.1.0] - Unreleased
+
+### Security
+
+- Guard cross-thread shutdown posts during startup and teardown. Preserve
+  the interrupted thread's `errno` when a POSIX signal fills the self-pipe.
+- Drain the listener and return the registration error if an async wakeup
+  cannot be armed. Finish in-flight Windows console posts before closing IOCP.
+- Initialize the kqueue worker queue before an early submit, wake sleeping
+  workers before joining the pool and bound FreeBSD worker wake latency.
+- Exercise cancellation during epoll submission and cover cancellation
+  before and after submission, close from an accept callback and slot reuse in the
+  [loopback soak](tests/core-test/completion_tests.zig).
+- Require the [event-loop matrix](scripts/check_event_loop.sh), Windows
+  `AcceptEx` success and error checks, and live receive GRO traffic in the
+  HTTP/3 gate. Windows remains compile-only pending native release checks.
+- Record [process-wide backend selection](docs/adr/0030-backend-selection.md)
+  and verify fallback and bounded retries in isolated Linux processes.
+
 ## [3.0.0] - Unreleased
 
 ### Security

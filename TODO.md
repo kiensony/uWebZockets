@@ -3206,7 +3206,7 @@ from v2.1-C3 may already be complete; audit it instead of assuming it.
 
 #### Task V3.1-1: Verify the libxev fork pin and patch ledger
 
-- Confirm `build.zig.zon` resolves a full 40-hex commit on `uwz/zig-0.16`.
+- Confirm `build.zig.zon` resolves a full 40-hex commit on `uwz/zig-0.17`.
 - Confirm all four zon views agree on URL, revision, Zig hash, and Nix hash.
 - Confirm XEV-001 and every other downstream patch has a ledger row, upstream
   reference, invariant, failing-without test, passing-with test, and retirement

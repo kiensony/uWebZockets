@@ -60,6 +60,8 @@ WebSocket tunnel alongside ordinary request streams.
 [SB-15](docs/security_boundaries.md#sb-15) [SB-17](docs/security_boundaries.md#sb-17) [SB-18](docs/security_boundaries.md#sb-18) [SB-19](docs/security_boundaries.md#sb-19) [SB-20](docs/security_boundaries.md#sb-20)
 
 The live UDP surface serves bounded HTTP/3 request/response routing.
+On Linux the listener validates receive metadata and passes each GRO segment
+separately to the engine. A truncated payload or control message is dropped.
 Raw QUIC engine, stream, packet, and QPACK callbacks under `src/quic` are
 internal and are not a supported consumer interface.
 [SB-08](docs/security_boundaries.md#sb-08) [SB-22](docs/security_boundaries.md#sb-22) [SB-23](docs/security_boundaries.md#sb-23) [SB-24](docs/security_boundaries.md#sb-24)
@@ -138,9 +140,10 @@ Mutual TLS (`init_https_mtls`) verifies client chains against the caller's CA
 bundle and fails the handshake closed in `required` mode. Authentication and
 rate-limiting middleware compare credentials in constant time, fail closed on
 malformed or duplicate fields, and rely on caller-owned fixed storage.
-`App.catch_shutdown_signals` and `Cluster.catch_shutdown_signals` install one
-process-wide watcher; deployments that already manage signals must not install
-a second one.
+`App.catch_shutdown_signals` and `Cluster.catch_shutdown_signals` share one
+process-wide watcher slot. A second installation fails with
+`error.SignalWatcherAlreadyInstalled`. Deployments that manage signals
+themselves can call `request_shutdown` while the application storage is live.
 [SB-09](docs/security_boundaries.md#sb-09) [SB-29](docs/security_boundaries.md#sb-29) [SB-32](docs/security_boundaries.md#sb-32)
 
 ### HTTP extensions
@@ -229,24 +232,31 @@ the library under their own workload before production deployment.
 
 ### Teardown
 
-Application teardown is completion-driven: stop accepting new work, cancel and
-drain registered libxev operations, then release TLS, QUIC, event-loop, and slab
-storage. Consumers should call `deinit` through `defer` and must not copy or move
-an `App` after `listen` or `listen_udp` has registered callbacks.
-[SB-06](docs/security_boundaries.md#sb-06) [SB-46](docs/security_boundaries.md#sb-46)
+The application stops accepting work, waits for outstanding wakeup posts and
+drains registered libxev operations before releasing TLS, QUIC, event-loop and
+slab storage. Keep the application at a stable address once callbacks are
+registered. Join threads that could call it before freeing its storage.
+On Linux the [first successful loop](docs/adr/0030-backend-selection.md)
+fixes the backend for the lifetime of the process. Only initial selection can
+fall back to epoll. A subsequent change returns `error.BackendChanged`.
+[SB-06](docs/security_boundaries.md#sb-06) [SB-09](docs/security_boundaries.md#sb-09) [SB-11](docs/security_boundaries.md#sb-11) [SB-46](docs/security_boundaries.md#sb-46)
 
 ### Assurance
 
-CI runs the centralized Zig and C ABI graph with ASan, UBSan, and leak
-detection on native Linux while instrumenting the pinned C/C++ dependencies
-and local C shim. A separate, mutually exclusive x86_64 Linux
-MemorySanitizer job rebuilds those C/C++ components with origin tracking and
-executes a focused dependency-boundary smoke. It does not claim MSan
-instrumentation of Zig code or full C ABI behavior; the dependency-boundary
-smoke is the permanent MSan contract dated 2026-10-19. Google
-OSS-Fuzz/libFuzzer entrypoints exercise HTTP
-framing, WebSocket masking, and QUIC/WebTransport packet boundaries; local
-deterministic smoke seeds are retained. Autobahn, h1spec, and the pinned
+Native Linux CI runs the centralized tests, C ABI checks and both event-loop
+backends with ASan and UBSan instrumentation on the pinned C/C++ dependencies
+and local C shim. LeakSanitizer checks intercepted allocations. Zig uses
+safe-mode checks and the test allocator. A separate x86_64 Linux
+MemorySanitizer job rebuilds C/C++ with origin tracking. Its
+[smoke test](tests/sanitizers/msan_smoke.c) calls BoringSSL, libdeflate,
+zlib and lsquic directly. Zig 0.17.1 cannot instrument Zig code with MSan.
+The smoke excludes full TLS, worker and C ABI execution. The MSan contract
+remains limited to the dependency boundary.
+[SB-10](docs/security_boundaries.md#sb-10)
+
+Google OSS-Fuzz/libFuzzer entrypoints exercise HTTP framing, WebSocket
+masking, and QUIC/WebTransport packet boundaries. Local deterministic smoke
+seeds are retained. Autobahn, h1spec, and the pinned
 curl/ngtcp2 plus aioquic HTTP/3 gate add protocol coverage. Deployments should
 still perform workload-specific QUIC load testing.
 [SB-10](docs/security_boundaries.md#sb-10) [SB-16](docs/security_boundaries.md#sb-16) [SB-21](docs/security_boundaries.md#sb-21) [SB-27](docs/security_boundaries.md#sb-27) [SB-38](docs/security_boundaries.md#sb-38) [SB-50](docs/security_boundaries.md#sb-50)
@@ -254,11 +264,11 @@ still perform workload-specific QUIC load testing.
 ### Platform support
 
 Cross-platform support covers Linux and macOS on `x86_64` and `aarch64`.
-Windows (`x86_64-windows-gnu` / MinGW ABI) has a native job that compiles the
-complete Zig 0.17.1 safe-mode test/ABI graph and builds the static libraries.
-Release tags also require native macOS and Windows runtime checks, including
-Windows SQL IOCP loopback tests. Official Windows support requires a green
-runtime job for the release commit. No Windows binaries are published.
+Windows (`x86_64-windows-gnu` / MinGW ABI) remains compile-only until the
+[native windows-2025 job](.github/workflows/windows.yml) passes for the
+release commit. The gate includes the full suite, IOCP retirement,
+immediate `AcceptEx` failure and SQL IOCP loopback checks. No Windows
+binaries are published. Release tags also require native macOS checks.
 FreeBSD, NetBSD, OpenBSD, and
 DragonFlyBSD share the build graph but are not officially supported and have
 no dedicated runtime CI coverage. Treat unverified platforms as community

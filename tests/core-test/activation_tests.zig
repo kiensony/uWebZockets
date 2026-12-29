@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const builtin = @import("builtin");
 const xev = @import("xev");
 const activation = @import("test_support").activation;
@@ -77,7 +78,7 @@ test "activation: inherited descriptors require this process and an explicit cou
 }
 
 test "activation: metadata accepts only bounded positive decimal fields" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("systemd activation metadata requires Linux");
     var env = std.process.Environ.Map.init(testing.allocator);
     defer env.deinit();
     var buf: [16]u8 = undefined;
@@ -105,7 +106,7 @@ fn socket_flags(fd: i32, command: i32) !usize {
 }
 
 test "activation: invalid descriptors remain caller-owned and unchanged" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("activation descriptor checks require Linux");
     try testing.expectError(error.InvalidActivationSocket, activation.inspect(-1));
     const file = linux.openat(linux.AT.FDCWD, "/dev/null", .{}, 0);
     if (linux.errno(file) != .SUCCESS) return error.OpenFailed;
@@ -127,7 +128,7 @@ test "activation: invalid descriptors remain caller-owned and unchanged" {
 }
 
 test "activation: a listening Unix stream is not an IP listener" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("abstract Unix socket fixture requires Linux");
     const raw = linux.socket(linux.AF.UNIX, linux.SOCK.STREAM, 0);
     if (linux.errno(raw) != .SUCCESS) return error.SocketFailed;
     const fd: i32 = @intCast(raw);
@@ -144,14 +145,16 @@ test "activation: a listening Unix stream is not an IP listener" {
 fn exercise_listener(address: IpAddress, flags: u32) !void {
     const family = std.Io.Threaded.posixAddressFamily(&address);
     const raw = linux.socket(family, linux.SOCK.STREAM | flags, linux.IPPROTO.TCP);
-    if (linux.errno(raw) == .AFNOSUPPORT and family == linux.AF.INET6) return error.SkipZigTest;
+    if (linux.errno(raw) == .AFNOSUPPORT and family == linux.AF.INET6)
+        return unsupported("activation requires IPv6 socket support");
     if (linux.errno(raw) != .SUCCESS) return error.SocketFailed;
     const fd: i32 = @intCast(raw);
     defer _ = linux.close(fd);
     var storage: std.Io.Threaded.PosixAddress = undefined;
     const length = std.Io.Threaded.addressToPosix(&address, &storage);
     const bound = linux.bind(fd, &storage.any, length);
-    if (linux.errno(bound) == .ADDRNOTAVAIL and family == linux.AF.INET6) return error.SkipZigTest;
+    if (linux.errno(bound) == .ADDRNOTAVAIL and family == linux.AF.INET6)
+        return unsupported("activation requires the IPv6 loopback address");
     if (linux.errno(bound) != .SUCCESS) return error.BindFailed;
     try testing.expectError(error.InvalidActivationSocket, activation.inspect(fd));
     if (linux.errno(linux.listen(fd, 8)) != .SUCCESS) return error.ListenFailed;
@@ -180,23 +183,26 @@ fn exercise_listener(address: IpAddress, flags: u32) !void {
 
 fn exercise_ipv4(backend: xev.Backend) !void {
     const previous = xev.backend();
-    if (!xev.prefer(backend)) return error.SkipZigTest;
+    if (!xev.prefer(backend)) {
+        if (backend != .io_uring) return error.RequestedBackendUnavailable;
+        return unsupported("io_uring activation requires a successful ring probe");
+    }
     defer std.debug.assert(xev.prefer(previous));
     try exercise_listener(.{ .ip4 = .loopback(0) }, 0);
     try exercise_listener(.{ .ip4 = .loopback(0) }, linux.SOCK.NONBLOCK | linux.SOCK.CLOEXEC);
 }
 
 test "activation: epoll adopts the listening IPv4 descriptor in place" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("epoll activation requires Linux");
     try exercise_ipv4(.epoll);
 }
 
 test "activation: io_uring preserves the inherited IPv4 file status flags" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("io_uring activation requires Linux");
     try exercise_ipv4(.io_uring);
 }
 
 test "activation: adopt the listening IPv6 descriptor in place" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("IPv6 socket activation requires Linux");
     try exercise_listener(.{ .ip6 = .loopback(0) }, 0);
 }

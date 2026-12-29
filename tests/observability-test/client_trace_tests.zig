@@ -1,5 +1,6 @@
 //! Observe outbound requests through the public client and a loopback peer.
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const testing = std.testing;
 const options = @import("module_options");
 const support = @import("test_support");
@@ -67,7 +68,7 @@ fn check_child(span: *const trace.Span, parent: trace.Handle, status: trace.Stat
 }
 
 test "client observation propagates the child and state without recording sampled-out spans" {
-    if (!options.trace) return error.SkipZigTest;
+    if (!options.trace) return unsupported("client span propagation requires -Dtrace=true");
     const wire = "HTTP/1.1 204 No Content\r\n\r\n";
     for ([_]bool{ true, false }) |sampled| {
         var fixture: Fixture = .{};
@@ -111,7 +112,7 @@ fn unavailable(_: ?*anyopaque, _: []u8) error{EntropyFailed}!void {
 }
 
 test "client observation keeps header ownership when trace entropy is unavailable" {
-    if (!options.trace) return error.SkipZigTest;
+    if (!options.trace) return unsupported("client trace entropy check requires -Dtrace=true");
     var fixture: Fixture = .{};
     const parent = try begin(&fixture, true);
     defer trace.end(parent, 10);
@@ -141,7 +142,7 @@ test "client observation keeps header ownership when trace entropy is unavailabl
 }
 
 test "client observation cancellation ends one child, and an independent fetch has no context" {
-    if (!options.trace) return error.SkipZigTest;
+    if (!options.trace) return unsupported("client cancellation spans require -Dtrace=true");
     var fixture: Fixture = .{};
     const parent = try begin(&fixture, true);
     defer trace.end(parent, 10);
@@ -176,7 +177,7 @@ test "client observation cancellation ends one child, and an independent fetch h
 }
 
 test "client observation reserves propagation headers only for an explicit parent" {
-    if (!options.trace) return error.SkipZigTest;
+    if (!options.trace) return unsupported("client propagation headers require -Dtrace=true");
     var fixture: Fixture = .{};
     const parent = try begin(&fixture, true);
     defer trace.end(parent, 10);
@@ -209,7 +210,8 @@ test "client observation reserves propagation headers only for an explicit paren
 }
 
 test "client observation closes blocking spans and counts each result exactly once" {
-    if (!options.trace or !options.metrics) return error.SkipZigTest;
+    if (!options.trace or !options.metrics)
+        return unsupported("blocking client spans require -Dtrace=true and -Dmetrics=true");
     var fixture: Fixture = .{};
     const parent = try begin(&fixture, true);
     defer trace.end(parent, 10);
@@ -243,7 +245,7 @@ test "client observation closes blocking spans and counts each result exactly on
 }
 
 test "client observation records streamed request and response byte counts" {
-    if (!options.trace) return error.SkipZigTest;
+    if (!options.trace) return unsupported("streamed client byte counts require -Dtrace=true");
     var fixture = Fixture{};
     const parent = try begin(&fixture, true);
     defer trace.end(parent, 10);
@@ -296,7 +298,8 @@ test "client observation records streamed request and response byte counts" {
 }
 
 test "client observation counts JWKS transport, status and document failures before recovery" {
-    if (!options.metrics or !options.jwt) return error.SkipZigTest;
+    if (!options.metrics or !options.jwt)
+        return unsupported("JWKS counters require -Dmetrics=true and -Djwt=true");
     const uz = support.public_api;
     const c = @import("c");
     const vectors = @import("../support/jwt_vectors.zig");

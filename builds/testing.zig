@@ -168,6 +168,18 @@ pub fn inject(
     if (sql_config.enabled and b.graph.environ_map.get("UWZ_SQL_TEST_PASSWORD") != null) {
         run_tests.has_side_effects = true;
     }
+    // Run artifacts do not include inherited environment in their cache key.
+    // A previous backend or shorter duration cannot prove a fresh trial.
+    for ([_][]const u8{
+        "UWZ_RUNTIME_MATRIX",
+        "UWZ_RUNTIME_BACKEND",
+        "UWZ_RUNTIME_POLICY",
+        "UWZ_SOAK_SECONDS",
+        "UWZ_GRO_BACKEND",
+        "UWZ_UDP_WAKE_BACKEND",
+    }) |name| {
+        if (b.graph.environ_map.get(name) != null) run_tests.has_side_effects = true;
+    }
     const unit_test_step = b.step("test-unit", "Run centralized Zig tests");
     unit_test_step.dependOn(&run_tests.step);
     if (archive_check) |check| unit_test_step.dependOn(&check.step);
@@ -200,6 +212,9 @@ pub fn inject(
     if (archive_check) |check| test_step.dependOn(&check.step);
     const test_compile_step = b.step("test-compile", "Compile tests without running them");
     test_compile_step.dependOn(&centralized_tests.step);
+    if (target.result.os.tag == .windows) {
+        add_iocp_accept_error(b, target, optimize, xev, test_step, test_compile_step);
+    }
     if (archive_check) |check| test_compile_step.dependOn(&check.step);
     protocol_modules.add_tests(b, target, optimize, sanitizer, test_support, protocol_packages.proto, test_filters, unit_test_step, test_step, test_compile_step);
     const protocol_import_check = b.addSystemCommand(&.{"sh"});
@@ -247,6 +262,32 @@ const TemplateRejection = struct {
     source: []const u8,
     diagnostic: []const u8,
 };
+
+// An immediate AcceptEx rejection logs at error level. Isolate that case
+// so all centralized tests keep the normal fail-on-error-log behavior.
+fn add_iocp_accept_error(
+    b: *std.Build,
+    target: std.Build.ResolvedTarget,
+    optimize: std.lang.Optimize,
+    xev: *std.Build.Module,
+    test_step: *std.Build.Step,
+    compile_step: *std.Build.Step,
+) void {
+    const probe = b.createModule(.{
+        .root_source_file = b.path("tests/core-test/iocp_accept_error.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    probe.addImport("xev", xev);
+    vendor.add_platform_libraries(probe, target);
+    const exe = b.addExecutable(.{ .name = "iocp_accept_error", .root_module = probe });
+    const run = b.addRunArtifact(exe);
+    run.has_side_effects = true;
+    test_step.dependOn(&run.step);
+    compile_step.dependOn(&exe.step);
+    b.step("iocp-accept-error", "Check immediate AcceptEx failure and socket retirement").dependOn(&run.step);
+}
 
 fn add_template_rejections(
     b: *std.Build,

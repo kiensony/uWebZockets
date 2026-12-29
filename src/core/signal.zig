@@ -23,6 +23,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const xev = @import("xev");
 const core_loop = @import("loop.zig");
+const wake_guard = @import("wake_guard.zig");
 
 const Loop = core_loop.Loop;
 const windows = std.os.windows;
@@ -61,6 +62,8 @@ const wakeup_token: u8 = 0x01;
 /// the handler loads it once and writes one byte, and it is -1 while no
 /// watcher is installed.
 var posix_pipe_write_fd: std.atomic.Value(std.posix.fd_t) = .init(-1);
+/// A handler on another thread can still be writing after sigaction returns.
+var posix_posts: wake_guard.Guard = .{};
 
 /// Closes a private pipe descriptor during teardown.
 ///
@@ -78,7 +81,7 @@ fn close_posix_fd(fd: std.posix.fd_t) void {
 fn write_wake_token(fd: std.posix.fd_t) void {
     if (fd < 0) return;
     const byte = [1]u8{wakeup_token};
-    _ = std.posix.system.write(fd, &byte, byte.len);
+    while (std.posix.errno(std.posix.system.write(fd, &byte, byte.len)) == .INTR) {}
 }
 
 /// POSIX handler writing the coalescing wakeup token into the self-pipe.
@@ -87,6 +90,13 @@ fn write_wake_token(fd: std.posix.fd_t) void {
 /// logging, or clock access.
 fn handle_posix_signal(signal_number: std.posix.SIG) callconv(.c) void {
     if (!is_shutdown_signal(signal_number)) return;
+    if (!wake_guard.acquire(&posix_posts)) return;
+    defer wake_guard.release(&posix_posts);
+    // A full pipe sets EAGAIN in the interrupted thread's libc state.
+    const saved = if (builtin.link_libc) std.c._errno().* else 0;
+    defer if (builtin.link_libc) {
+        std.c._errno().* = saved;
+    };
     write_wake_token(posix_pipe_write_fd.load(.acquire));
 }
 
@@ -144,6 +154,7 @@ pub const PosixWatcher = struct {
         // disposition changes, so an early signal can never observe a closed
         // descriptor.
         posix_pipe_write_fd.store(fds[1], .release);
+        wake_guard.publish(&posix_posts);
         std.posix.sigaction(std.posix.SIG.INT, &action, &previous_interrupt);
         std.posix.sigaction(std.posix.SIG.TERM, &action, &previous_terminate);
 
@@ -215,9 +226,10 @@ pub const PosixWatcher = struct {
         // arriving mid-teardown still has a valid destination.
         std.posix.sigaction(std.posix.SIG.INT, &self.previous_interrupt, null);
         std.posix.sigaction(std.posix.SIG.TERM, &self.previous_terminate, null);
-        posix_pipe_write_fd.store(-1, .release);
+        wake_guard.retire(&posix_posts);
         close_posix_fd(self.read_fd);
         close_posix_fd(self.write_fd);
+        posix_pipe_write_fd.store(-1, .release);
         self.* = undefined;
     }
 
@@ -298,23 +310,30 @@ const ConsoleControl = enum(windows.DWORD) {
 };
 
 /// Console control handlers cannot capture context, so the process-wide
-/// pending flag and published async pointer are the documented OS-singleton
-/// exception to the file-scope `var` rule. The handler reads the pointer once
-/// and only touches the atomic flag.
+/// pending flag, publication guard and async pointer share one OS lifetime.
 const ConsoleHandler = struct {
     var installed: std.atomic.Value(bool) = .init(false);
     var pending: std.atomic.Value(bool) = .init(false);
     var wakeup: std.atomic.Value(?*xev.Async) = .init(null);
+    var posts: wake_guard.Guard = .{};
 };
 
+/// Tests can suspend a console post after it has borrowed the published target.
+pub const ConsoleForTest = if (builtin.is_test and builtin.os.tag == .windows) struct {
+    pub const posts = &ConsoleHandler.posts;
+    pub const wakeup = &ConsoleHandler.wakeup;
+} else void;
+
 /// Windows handler recording the request and waking the owning loop.
-fn handle_console_control(control_type: windows.DWORD) callconv(.winapi) windows.BOOL {
+pub fn handle_console_control(control_type: windows.DWORD) callconv(.winapi) windows.BOOL {
     switch (@as(ConsoleControl, @fromBackingInt(@intCast(control_type)))) {
         .ctrl_c, .ctrl_break, .ctrl_close, .ctrl_logoff, .ctrl_shutdown => {},
         _ => return windows.BOOL.FALSE,
     }
-    ConsoleHandler.pending.store(true, .release);
-    if (ConsoleHandler.wakeup.load(.acquire)) |wakeup| {
+    if (!wake_guard.acquire(&ConsoleHandler.posts)) return windows.BOOL.TRUE;
+    defer wake_guard.release(&ConsoleHandler.posts);
+    ConsoleHandler.pending.store(true, .seq_cst);
+    if (ConsoleHandler.wakeup.load(.seq_cst)) |wakeup| {
         // One wakeup is enough; a failed post is re-observed through the
         // pending flag by the next wait.
         wakeup.notify() catch {};
@@ -351,13 +370,16 @@ pub const WindowsWatcher = struct {
             ConsoleHandler.installed.store(false, .release);
             return err;
         };
+        // Registration can immediately dispatch a control event.
+        ConsoleHandler.pending.store(false, .release);
+        ConsoleHandler.wakeup.store(null, .release);
+        wake_guard.publish(&ConsoleHandler.posts);
         if (!set_console_ctrl_handler(handle_console_control, windows.BOOL.TRUE).toBool()) {
+            wake_guard.retire(&ConsoleHandler.posts);
             wakeup.deinit();
             ConsoleHandler.installed.store(false, .release);
             return error.SignalWatcherInstallFailed;
         }
-        ConsoleHandler.pending.store(false, .release);
-        ConsoleHandler.wakeup.store(null, .release);
         return .{
             .loop = loop,
             .callback = callback,
@@ -371,7 +393,6 @@ pub const WindowsWatcher = struct {
     pub fn start(self: *Self) void {
         if (self.started or !self.installed) return;
         self.started = true;
-        ConsoleHandler.wakeup.store(&self.wakeup, .release);
         self.active = true;
         self.wakeup.wait(
             self.loop.get_xev_loop(),
@@ -380,15 +401,21 @@ pub const WindowsWatcher = struct {
             self,
             on_wakeup,
         );
-        // An event recorded before the wait was armed still needs a post.
-        if (ConsoleHandler.pending.load(.acquire)) self.wakeup.notify() catch {};
+        // A sender either sees the waiter or publishes a pending event first.
+        ConsoleHandler.wakeup.store(&self.wakeup, .seq_cst);
+        if (ConsoleHandler.pending.load(.seq_cst)) {
+            self.wakeup.notify() catch |err| log.err("console wakeup failed: {s}", .{@errorName(err)});
+        }
     }
 
-    /// Wakes and disarms an armed wait; idempotent and non-blocking.
+    /// Waits for borrowed console posts, then wakes any armed wait to disarm.
     pub fn stop(self: *Self) void {
         if (!self.started or self.stopping) return;
         self.stopping = true;
         ConsoleHandler.wakeup.store(null, .release);
+        // A handler can still hold the old target, even during a callback.
+        // Clusters close the loop's IOCP handle before releasing this watcher.
+        wake_guard.retire(&ConsoleHandler.posts);
         if (!self.active) return;
         // Best-effort wake during shutdown; a failed post means the loop is already tearing down.
         self.wakeup.notify() catch {};
@@ -422,13 +449,13 @@ pub const WindowsWatcher = struct {
             self.* = undefined;
             return;
         }
-        // Unpublish the wakeup target before the handler is removed so a late
-        // console event cannot reach storage that is about to be released.
+        // Never-started watchers and undrained releases may bypass stop.
         ConsoleHandler.wakeup.store(null, .release);
-        ConsoleHandler.pending.store(false, .release);
         _ = set_console_ctrl_handler(handle_console_control, windows.BOOL.FALSE);
-        ConsoleHandler.installed.store(false, .release);
+        wake_guard.retire(&ConsoleHandler.posts);
+        ConsoleHandler.pending.store(false, .release);
         self.wakeup.deinit();
+        ConsoleHandler.installed.store(false, .release);
         self.* = undefined;
     }
 

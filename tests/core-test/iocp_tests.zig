@@ -39,20 +39,106 @@ test "iocp-retire: queued accept without a peer" {
     defer tcp.deinit_server(&server);
     const fd = xev.tcp_fd(server.listener);
     tcp.accept_start(&server, &event_loop);
+    const queued = server.accept_completion.flags.state;
+    const before_submit = server.accept_completion.op.accept.internal_accept_socket;
     tcp.close_server(&server, &event_loop);
     tcp.close_server(&server, &event_loop);
 
     // Capture the pre-tick state, then drain before returning an error.
     const pending = expect_pending(fd, server.close_complete);
+    const submitted = server.accept_completion.flags.state;
+    const internal = server.accept_completion.op.accept.internal_accept_socket;
     const armed = server.accept_completion.state() == .active and
         server.accept_cancel_completion.state() == .active;
     try loop.run(&event_loop);
     try pending;
+    try std.testing.expectEqual(.adding, queued);
+    try std.testing.expect(before_submit == null);
+    try std.testing.expectEqual(.active, submitted);
     try std.testing.expect(armed);
+    try std.testing.expect(server.accept_completion.op.accept.internal_accept_socket == null);
+    try std.testing.expect(!try socket_open(internal orelse return error.MissingAcceptSocket));
     try std.testing.expect(server.close_complete);
     try std.testing.expect(!try socket_open(fd));
     try std.testing.expect(server.accept_completion.state() == .dead);
     try std.testing.expect(server.accept_cancel_completion.state() == .dead);
+}
+
+/// The cancel acknowledgment and the failed accept retire independently.
+const AcceptCancellation = struct {
+    accept_calls: usize = 0,
+    cancel_calls: usize = 0,
+    accept_result: xev.AcceptError!void = error.Unexpected,
+    cancel_result: xev.CancelError!void = error.Unexpected,
+    cleared_on_error: bool = false,
+
+    fn accepted(
+        context: ?*AcceptCancellation,
+        _: *xev.Loop,
+        completion: *xev.Completion,
+        result: xev.AcceptError!xev.TCP,
+    ) xev.CallbackAction {
+        const probe = context.?;
+        probe.accept_calls += 1;
+        probe.cleared_on_error = completion.op.accept.internal_accept_socket == null;
+        const socket = result catch |err| {
+            probe.accept_result = err;
+            return .disarm;
+        };
+        tcp.close_socket(xev.tcp_fd(socket));
+        probe.accept_result = {};
+        return .disarm;
+    }
+
+    fn canceled(
+        context: ?*AcceptCancellation,
+        _: *xev.Loop,
+        _: *xev.Completion,
+        result: xev.CancelError!void,
+    ) xev.CallbackAction {
+        context.?.cancel_calls += 1;
+        context.?.cancel_result = result;
+        return .disarm;
+    }
+};
+
+test "iocp-retire: submitted AcceptEx cancellation clears and closes the internal socket" {
+    var event_loop = try loop.init();
+    defer loop.deinit(&event_loop);
+    var server = try tcp.init_server("127.0.0.1", 0, unexpected_accept, null);
+    defer tcp.deinit_server(&server);
+    const listener = xev.tcp_fd(server.listener);
+    defer tcp.close_socket(listener);
+
+    // Leave the listener open so only the cancellation can retire the pending socket.
+    var probe = AcceptCancellation{};
+    const target = &server.accept_completion;
+    const cancel = &server.accept_cancel_completion;
+    const backend = event_loop.get_xev_loop();
+    server.listener.accept(
+        backend,
+        target,
+        AcceptCancellation,
+        &probe,
+        AcceptCancellation.accepted,
+    );
+    try xev.submit(backend);
+    const submitted = target.flags.state;
+    const internal = target.op.accept.internal_accept_socket;
+    loop.cancel(backend, target, cancel, AcceptCancellation, &probe, AcceptCancellation.canceled);
+    try loop.run(&event_loop);
+
+    try std.testing.expectEqual(.active, submitted);
+    try std.testing.expectEqual(1, probe.accept_calls);
+    try std.testing.expectEqual(1, probe.cancel_calls);
+    try std.testing.expectError(error.Canceled, probe.accept_result);
+    try probe.cancel_result;
+    try std.testing.expect(probe.cleared_on_error);
+    try std.testing.expect(target.op.accept.internal_accept_socket == null);
+    try std.testing.expect(!try socket_open(internal orelse return error.MissingAcceptSocket));
+    try std.testing.expect(try socket_open(listener));
+    try std.testing.expectEqual(.dead, target.state());
+    try std.testing.expectEqual(.dead, cancel.state());
 }
 
 fn connect_peer(port: u16) !xev.TCP {
@@ -68,20 +154,35 @@ fn connect_peer(port: u16) !xev.TCP {
 }
 
 const AcceptedPair = struct {
+    completion: *const xev.Completion,
     handles: [2]xev.SocketFd = undefined,
     count: usize = 0,
+    uncleared: bool = false,
 };
 
 fn retain_accepted(socket: xev.TCP, context: ?*anyopaque) void {
     const pair: *AcceptedPair = @ptrCast(@alignCast(context.?));
     std.debug.assert(pair.count < pair.handles.len);
+    if (pair.completion.op.accept.internal_accept_socket != null) pair.uncleared = true;
     pair.handles[pair.count] = xev.tcp_fd(socket);
     pair.count += 1;
 }
 
 fn await_pair(event_loop: *loop.Loop, pair: *const AcceptedPair) !void {
+    try xev.submit(event_loop.get_xev_loop());
     for (0..1024) |_| {
+        // Re-arm only happens after dispatch, so each IOCP batch transfers at most one.
+        const index = pair.count;
+        const expected = pair.completion.op.accept.internal_accept_socket orelse
+            return error.MissingAcceptSocket;
         try event_loop.xev_loop.run(.no_wait);
+        if (pair.count != index) {
+            try std.testing.expectEqual(index + 1, pair.count);
+            try std.testing.expectEqual(expected, pair.handles[index]);
+            const next = pair.completion.op.accept.internal_accept_socket orelse
+                return error.MissingAcceptSocket;
+            try std.testing.expect(next != expected);
+        }
         if (pair.count == pair.handles.len) return;
         try std.Io.sleep(std.testing.io, .fromMilliseconds(1), .awake);
     }
@@ -92,9 +193,10 @@ test "iocp-retire: rearm accepts a second peer while the first socket stays live
     var event_loop = try loop.init();
     defer loop.deinit(&event_loop);
     // XEV-001 must transfer the first socket before reusing the completion.
-    var pair = AcceptedPair{};
+    var server: tcp.TcpServer = undefined;
+    var pair = AcceptedPair{ .completion = &server.accept_completion };
     defer for (pair.handles[0..pair.count]) |fd| tcp.close_socket(fd);
-    var server = try tcp.init_server("127.0.0.1", 0, retain_accepted, &pair);
+    server = try tcp.init_server("127.0.0.1", 0, retain_accepted, &pair);
     defer tcp.deinit_server(&server);
     errdefer if (!server.closing) tcp.close_socket(xev.tcp_fd(server.listener));
     const port = try tcp.listener_port(&server);
@@ -109,6 +211,8 @@ test "iocp-retire: rearm accepts a second peer while the first socket stays live
     try loop.run(&event_loop);
     try received;
     try std.testing.expect(server.is_drained());
+    try std.testing.expect(!pair.uncleared);
+    try std.testing.expect(pair.completion.op.accept.internal_accept_socket == null);
     try std.testing.expect(pair.handles[0] != pair.handles[1]);
     for (pair.handles) |fd| try std.testing.expect(try socket_open(fd));
 }
@@ -126,7 +230,8 @@ const Release = struct {
     fn record(context: *anyopaque, conn: *tcp.TcpConnection) void {
         const release: *Release = @ptrCast(@alignCast(context));
         release.count += 1;
-        release.retired = conn.close_complete and !conn.read_active and !conn.is_writing and
+        release.retired = conn.on_close_cb == null and conn.pool_ptr == null and
+            conn.close_complete and !conn.read_active and !conn.is_writing and
             !conn.read_cancel_active and !conn.write_cancel_active and
             conn.read_completion.state() == .dead and conn.write_completion.state() == .dead and
             conn.read_cancel_completion.state() == .dead and conn.write_cancel_completion.state() == .dead;
@@ -183,12 +288,19 @@ fn check_connection(operation: CloseCase) !void {
             conn.arm_write();
         },
     }
+    // Completion.state() collapses queued and submitted operations into .active.
+    const read_before = conn.read_completion.flags.state;
+    const write_before = conn.write_completion.flags.state;
     tcp.close_connection(conn);
     tcp.close_connection(conn);
     const pending = expect_pending(fd, conn.close_complete);
     const reading = conn.read_active and conn.read_cancel_active and
+        conn.read_completion.flags.state == .active and
+        conn.read_cancel_completion.op.cancel.c == &conn.read_completion and
         conn.read_completion.state() == .active and conn.read_cancel_completion.state() == .active;
     const writing = conn.is_writing and conn.write_cancel_active and
+        conn.write_completion.flags.state == .active and
+        conn.write_cancel_completion.op.cancel.c == &conn.write_completion and
         conn.write_completion.state() == .active and conn.write_cancel_completion.state() == .active;
     const armed = release.count == 0 and pool.count_active() == 1 and switch (operation) {
         .active_read => reading,
@@ -197,7 +309,18 @@ fn check_connection(operation: CloseCase) !void {
     };
     try loop.run(&event_loop);
     try pending;
+    switch (operation) {
+        .active_read => try std.testing.expectEqual(.active, read_before),
+        .queued_write => try std.testing.expectEqual(.dead, read_before),
+        .queued_read_write => try std.testing.expectEqual(.adding, read_before),
+    }
+    switch (operation) {
+        .active_read => try std.testing.expectEqual(.dead, write_before),
+        .queued_write, .queued_read_write => try std.testing.expectEqual(.adding, write_before),
+    }
     try std.testing.expect(armed);
+    try std.testing.expectEqual(0, event_loop.xev_loop.active);
+    try std.testing.expect(event_loop.xev_loop.cancellations.empty());
     try std.testing.expect(!try socket_open(fd));
     try std.testing.expect(release.retired);
     try std.testing.expectEqual(@as(usize, 1), release.count);

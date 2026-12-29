@@ -47,13 +47,8 @@ jobs:
       - name: Run debug tests
         run: nix develop "path:." -c zig build test --summary all
 
-      - name: Run UDP wake tests on epoll
-        env:
-          UWZ_UDP_WAKE_BACKEND: epoll
-        run: |
-          # Zig can reuse test results across environment changes. Give this run a unique binary.
-          build_id=$(tr -d '-' < /proc/sys/kernel/random/uuid)
-          nix develop "path:." -c zig build test-unit -Dtest-filter='udp wake:' --build-id="0x$build_id" -j2 --summary all
+      - name: Check epoll and io_uring lifecycle, UDP and fallback
+        run: nix develop "path:." -c bash scripts/check_event_loop.sh linux
 
       - name: Run optional authentication tests
         run: nix develop "path:." -c zig build test-unit -Dsessions=true -Djwt=true --summary all
@@ -113,7 +108,7 @@ jobs:
     name: ASan and UBSan
     runs-on: ubuntu-24.04
     environment: Testing
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -132,6 +127,9 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: nix develop "path:." -c zig build test -Dsanitize=true -Doptimize=safe -Dsessions=true -Djwt=true -Dtrace=true -Ds3=true -Dcache=true -Dmcp=true --summary all
+
+      - name: Repeat event loop races with ASan, UBSan and leak detection
+        run: nix develop "path:." -c bash scripts/check_event_loop.sh sanitize
 
   msan:
     name: MemorySanitizer

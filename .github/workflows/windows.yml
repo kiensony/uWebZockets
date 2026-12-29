@@ -89,14 +89,22 @@ jobs:
             { print }
             /^Build Summary: .* tests passed/ {
               split($6, count, "/")
-              complete = count[1] >= 9 && count[1] == count[2]
+              complete = count[1] >= 10 && count[1] == count[2]
             }
             END {
               if (complete) exit 0
-              print "Expected at least nine IOCP tests and no skips"
+              print "Expected at least ten IOCP tests and no skips"
               exit 1
             }
           '
+
+      - name: Verify immediate AcceptEx failure and handle retirement
+        shell: pwsh
+        run: zig build iocp-accept-error --summary all
+
+      - name: Verify the IOCP event loop and shutdown races
+        shell: bash
+        run: bash scripts/check_event_loop.sh iocp
 
       - name: Run Windows SQL IOCP loopback tests
         shell: pwsh

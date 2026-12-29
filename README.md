@@ -21,8 +21,8 @@ thread each, and reused without locking.
   inline anonymous structs, reflection-driven shapes, or type gymnastics.
 - **Cross-platform:** Linux and macOS support `x86_64` and `aarch64`. Hosted CI
   runs Linux and macOS tests and cross-compiles for ARM64 macOS. Windows
-  (`x86_64-windows-gnu`) has a native compile and runtime job. Official support
-  is claimed only after that job is green for the release commit.
+  (`x86_64-windows-gnu`) remains compile-only until the native runtime job
+  passes on the release commit.
 
 [Getting started](https://github.com/farbenbuilds/uWebZockets/wiki/getting_started) | [API guide](https://github.com/farbenbuilds/uWebZockets/wiki/api) |
 [TLS](https://github.com/farbenbuilds/uWebZockets/wiki/tls) | [Architecture](https://github.com/farbenbuilds/uWebZockets/wiki/architecture) |
@@ -402,7 +402,7 @@ See the [rolling example](examples/rolling_server.zig),
 ## Terminal development log
 
 `with_dev_log(true)` prints the `µWEBZOCKETS` wordmark and a Vite-style ready
-summary before the first accepting listener: `µWebZockets v3.0.0  ready in
+summary before the first accepting listener: `µWebZockets v3.1.0  ready in
 0.6 ms` followed by the `→ Local:` line; the elapsed time scales
 through nanoseconds, microseconds, milliseconds, and seconds. The wordmark
 collapses to a one-line `µWebZockets` mark when the terminal is narrower than
@@ -655,12 +655,12 @@ in the repository so offline checkouts and gates retain the contract.
   branch and matching release-tag checks. Intel macOS cross-compiles on demand.
   Pull requests and matching release tags also run the
   [native macOS suite](.github/workflows/macos.yml) on `macos-latest` and `macos-15-intel`.
-- Native Windows coverage: `x86_64-windows-gnu` now has compile gates plus a
-  `windows-2025` runtime job. The 1.9.0 accept and queued-close fixes are
-  recorded in
-  [ADR 0004](docs/adr/0004-windows-iocp-accept-and-queued-close.md). Official
-  support is claimed only after that job is green for the release commit; no
-  Windows binaries are published.
+- Windows remains compile-only pending the
+  [native `windows-2025` suite](.github/workflows/windows.yml) for the
+  release commit. It checks fresh `AcceptEx` sockets, failure cleanup,
+  queued close and slot retirement under the
+  [IOCP contract](docs/adr/0004-windows-iocp-accept-and-queued-close.md).
+  No Windows binaries are published.
 - Community targets: FreeBSD, NetBSD, OpenBSD, and DragonFlyBSD share the
   build graph without dedicated CI runtime coverage.
 - Shared-nothing clustering is fully supported on Linux; macOS runs unpinned

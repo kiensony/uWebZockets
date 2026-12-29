@@ -1,6 +1,6 @@
 # Optional application modules
 
-This is the native module matrix for 3.0.0. In this table `uz` means
+This is the native module matrix for 3.1.0. In this table `uz` means
 `@import("uWebZockets")`. The two quoted names are separate package modules.
 A downstream `b.dependency` accepts the same options as the command line,
 for example `.sql = true, .sqlite = true`. Enable only the features you use.

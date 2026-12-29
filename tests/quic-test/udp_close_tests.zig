@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const xev = @import("xev");
 const uwz = @import("test_support").public_api;
+const unsupported = @import("../skip.zig").unsupported;
 const linux = std.os.linux;
 
 const App = uwz.App(1);
@@ -139,13 +140,13 @@ fn exercise_phases(pool: ?*xev.ThreadPool) !void {
 }
 
 test "udp close: borrowed raw loop releases the socket exactly once" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP raw loop close requires Linux epoll");
     try exercise_epoll(null);
     if (xev.backend() != .epoll) try exercise_close(null, .armed);
 }
 
 test "udp close: pooled epoll leaves the reused descriptor intact" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP pooled close requires Linux epoll");
     var pool = xev.ThreadPool.init(.{ .max_threads = 1 });
     defer {
         pool.shutdown();

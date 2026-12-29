@@ -6,6 +6,9 @@ const xev = @import("xev");
 const support = @import("test_support");
 const signal = support.signal;
 const core_loop = support.loop;
+const wake_guard = support.wake_guard;
+const runtime = @import("runtime_backend.zig");
+const unsupported = @import("../skip.zig").unsupported;
 const app = support.app;
 
 const testing = std.testing;
@@ -27,14 +30,39 @@ fn count_signal(context: *anyopaque) void {
 /// Stops and releases a watcher, draining the stop wakeup first.
 fn stop_and_deinit(watcher: *signal.SignalWatcher, loop: *core_loop.Loop) void {
     watcher.stop();
-    // The stop wakeup is already written, so a run failure cannot re-arm the
-    // watcher.
-    loop.get_xev_loop().run(.until_done) catch {};
+    loop.get_xev_loop().run(.until_done) catch @panic("signal watcher failed to drain");
     watcher.deinit();
 }
 
+test "signal pipe: saturated pipe preserves errno and coalesces a pending stop" {
+    if (builtin.os.tag == .windows) return unsupported("Windows uses console events instead of a POSIX self-pipe");
+    var loop = try runtime.init_loop();
+    defer core_loop.deinit(&loop);
+    var fired: usize = 0;
+    var watcher = try signal.SignalWatcher.init(&loop, count_signal, &fired);
+    defer stop_and_deinit(&watcher, &loop);
+    watcher.start();
+    // Fill the pipe before the first tick, including any short tail.
+    var chunk: [4096]u8 = @splat(1);
+    for ([_]usize{ chunk.len, 1 }) |length| {
+        while (true) {
+            const written = std.posix.system.write(watcher.write_fd, &chunk, length);
+            if (std.posix.errno(written) == .AGAIN) break;
+            try testing.expect(written > 0);
+        }
+    }
+    const saved = std.c._errno().*;
+    defer std.c._errno().* = saved;
+    std.c._errno().* = 33;
+    try std.posix.raise(.TERM);
+    const after = std.c._errno().*;
+    try loop.xev_loop.run(.once);
+    try testing.expectEqual(1, fired);
+    try testing.expectEqual(33, after);
+}
+
 test "signal encoding maps only shutdown signals and coalesces wakeups" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("shutdown signal encoding requires POSIX signals");
 
     try testing.expect(signal.is_shutdown_signal(std.posix.SIG.INT));
     try testing.expect(signal.is_shutdown_signal(std.posix.SIG.TERM));
@@ -45,7 +73,7 @@ test "signal encoding maps only shutdown signals and coalesces wakeups" {
 }
 
 test "signal watcher coalesces SIGTERM and restores the previous handler" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("restoring SIGTERM requires POSIX dispositions");
 
     var original: std.posix.Sigaction = undefined;
     std.posix.sigaction(std.posix.SIG.TERM, null, &original);
@@ -85,10 +113,8 @@ test "signal watcher coalesces SIGTERM and restores the previous handler" {
     try testing.expectEqual(@as(usize, 1), trap_hits.load(.monotonic));
 }
 
-test "signal watcher rejects a second installation until deinit" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
-
-    var loop = try core_loop.init();
+test "event loop: signal matrix: signal watcher rejects a second installation until deinit" {
+    var loop = try runtime.init_loop();
     defer core_loop.deinit(&loop);
 
     var fired: usize = 0;
@@ -114,8 +140,105 @@ test "signal watcher rejects a second installation until deinit" {
     second_live = false;
 }
 
+fn send_shutdown() !void {
+    // Exercise the actual console callback without broadcasting Ctrl+C to
+    // unrelated processes attached to a shared CI console.
+    if (builtin.os.tag == .windows) {
+        try testing.expect(signal.handle_console_control(0).toBool());
+        return;
+    }
+    try std.posix.raise(.TERM);
+}
+
+test "event loop: signal matrix: a request before arm survives and a stopped watcher cannot fire" {
+    var loop = try runtime.init_loop();
+    defer core_loop.deinit(&loop);
+    var fired: usize = 0;
+    for (0..4) |generation| {
+        var watcher = try signal.SignalWatcher.init(&loop, count_signal, &fired);
+        defer stop_and_deinit(&watcher, &loop);
+        try send_shutdown();
+        try send_shutdown();
+        watcher.start();
+        watcher.start();
+        try loop.xev_loop.run(.once);
+        try testing.expectEqual(generation + 1, fired);
+        if (builtin.os.tag == .windows) {
+            // Cover both an armed wait and stop from inside a disarmed callback.
+            if (generation == 0) try stop_with_console_post(&watcher);
+            if (generation == 1) {
+                watcher.callback = stop_in_callback;
+                watcher.context = &watcher;
+                try send_shutdown();
+                try loop.xev_loop.run(.once);
+                try testing.expect(watcher.stopping);
+            }
+        }
+        watcher.stop();
+        watcher.stop();
+        try send_shutdown();
+        try core_loop.run(&loop);
+        try testing.expect(watcher.is_drained());
+        try testing.expectEqual(generation + 1, fired);
+        try testing.expectError(error.SignalWatcherAlreadyInstalled, signal.SignalWatcher.init(&loop, count_signal, &fired));
+    }
+}
+
+/// A console handler suspended after borrowing the published async target.
+const ConsolePost = struct {
+    target: *xev.Async,
+    stop_returned: std.atomic.Value(bool) = .init(false),
+    failure: ?anyerror = null,
+};
+
+fn stop_in_callback(context: *anyopaque) void {
+    const watcher: *signal.WindowsWatcher = @ptrCast(@alignCast(context));
+    if (watcher.active) @panic("expected the wait to be disarmed during dispatch");
+    stop_with_console_post(watcher) catch |err| std.debug.panic("console stop failed: {}", .{err});
+}
+
+fn stop_with_console_post(watcher: *signal.WindowsWatcher) !void {
+    const posts = signal.ConsoleForTest.posts;
+    if (!wake_guard.acquire(posts)) return error.ConsoleTargetMissing;
+    const target = signal.ConsoleForTest.wakeup.load(.seq_cst) orelse {
+        wake_guard.release(posts);
+        return error.ConsoleTargetMissing;
+    };
+    var post = ConsolePost{ .target = target };
+    const sender = std.Thread.spawn(.{}, finish_console_post, .{&post}) catch |err| {
+        wake_guard.release(posts);
+        return err;
+    };
+    watcher.stop();
+    post.stop_returned.store(true, .release);
+    sender.join();
+    if (post.failure) |err| return err;
+}
+
+fn finish_console_post(post: *ConsolePost) void {
+    const posts = signal.ConsoleForTest.posts;
+    defer wake_guard.release(posts);
+    const start = std.Io.Timestamp.now(testing.io, .awake);
+    while (wake_guard.acquire(posts)) {
+        wake_guard.release(posts);
+        if (post.stop_returned.load(.acquire)) break;
+        if (start.durationTo(.now(testing.io, .awake)).toSeconds() >= 10) {
+            post.failure = error.ConsoleStopTimeout;
+            return;
+        }
+        std.atomic.spinLoopHint();
+    }
+    if (post.stop_returned.load(.acquire)) {
+        post.failure = error.ConsolePostOutlivedStop;
+        return;
+    }
+    post.target.notify() catch |err| {
+        post.failure = err;
+    };
+}
+
 test "application signal requests the shared shutdown path" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("raising SIGTERM requires a POSIX signal handler");
 
     const TestApp = app.configured_app_with_timeout(1, 1024, 4096, 0);
     var server = try TestApp.init(std.testing.io);

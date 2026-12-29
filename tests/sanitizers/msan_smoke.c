@@ -5,6 +5,7 @@
 #include <libdeflate.h>
 #include <lsquic.h>
 #include <openssl/sha.h>
+#include <zlib.h>
 
 static int check_sha256(void)
 {
@@ -22,6 +23,8 @@ static int check_deflate(void)
 		"bounded-memory-sanitizer-round-trip";
 	uint8_t compressed[128] = { 0 };
 	uint8_t output[sizeof(input)] = { 0 };
+	uint8_t decoded[sizeof(input)];
+	uLongf decoded_size = sizeof(decoded);
 	struct libdeflate_compressor *compressor;
 	struct libdeflate_decompressor *decompressor;
 	size_t compressed_size;
@@ -41,6 +44,11 @@ static int check_deflate(void)
 		LIBDEFLATE_SUCCESS)
 		goto out;
 	if (output_size != sizeof(input) || memcmp(input, output, sizeof(input)) != 0)
+		goto out;
+	/* A zlib-format round trip through libdeflate alone never calls zlib. */
+	if (uncompress(decoded, &decoded_size, compressed, compressed_size) != Z_OK)
+		goto out;
+	if (decoded_size != sizeof(input) || memcmp(input, decoded, sizeof(input)) != 0)
 		goto out;
 	failed = 0;
 

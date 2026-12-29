@@ -2,7 +2,7 @@
 
 ## Scope
 
-µWebZockets 3.0.0 is a Zig 0.17.1 server framework with optional application
+µWebZockets 3.1.0 is a Zig 0.17.1 server framework with optional application
 modules. It supports HTTP/1.1, HTTP/2, WebSocket and HTTP/3 with bounded
 HPACK protocol storage. It combines an
 event-driven cross-platform transport (POSIX and Windows IOCP), fixed-capacity
@@ -28,9 +28,10 @@ transitions, release claiming, borrowed thread start/join, and first-failure
 capture. Physical-core affinity, `SO_REUSEPORT`,
 `TCP_DEFER_ACCEPT`, and `TCP_QUICKACK` are applied during startup and accept;
 no mutex or spinlock remains on the steady-state I/O path.
-libxev is reached through `src/core/xev.zig`, which selects io_uring when the
-kernel permits it and otherwise degrades to epoll so containers without
-io_uring still start and serve.
+On Linux the first successful loop fixes libxev dispatch for the process.
+The initial io_uring probe and loop setup can fall back to epoll.
+[ADR 0030](docs/adr/0030-backend-selection.md) covers selection, retry
+bounds and the internal backend interface.
 
 `src/router/cluster_runtime.zig` owns worker construction and supervision.
 `src/core/connection_parking.zig` owns bounded pending delays; TCP owns timer
@@ -381,6 +382,9 @@ Windows handler state are documented OS singletons, since signal handlers
 cannot capture context. `App.catch_shutdown_signals` and
 `Cluster.catch_shutdown_signals` bridge the watcher into the normal shutdown
 path. `App.request_shutdown` wakes the owning loop from another thread.
+`src/core/wake_guard.zig` counts in-flight posts. The owner stops new posts
+and waits for that count to reach zero before retiring the target. The
+application must outlive all threads that may still request shutdown.
 
 `src/core/drain.zig` computes a single monotonic grace window per running
 TCP worker. The worker stops listeners before draining its active pool.
@@ -523,10 +527,11 @@ the selected route enforces resource-specific media-type and content rules.
 
 Windows QUIC datagrams are received through libxev IOCP UDP completions and
 sent with the Winsock `WSASendTo` adapter. The native Windows workflow compiles
-this path and runs the test suite. The 1.9.0 accept overlay and queued-close
-fix are recorded in
-[ADR 0004](docs/adr/0004-windows-iocp-accept-and-queued-close.md); official
-support follows a green runtime job for the release commit.
+this path and runs the test suite. The fork carries XEV-001 for the accept
+and queued-close contract in
+[ADR 0004](docs/adr/0004-windows-iocp-accept-and-queued-close.md).
+Support remains compile-only until the native runtime job passes on the
+release commit.
 
 ## Worker observability
 

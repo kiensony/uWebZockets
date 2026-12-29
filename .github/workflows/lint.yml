@@ -30,12 +30,12 @@ jobs:
         with:
           version: 0.17.1
 
-      - name: Ensure ripgrep and PyYAML
+      - name: Ensure ripgrep, jq and PyYAML
         shell: bash
         run: |
-          if ! command -v rg >/dev/null 2>&1 || ! /usr/bin/python3 -c 'import yaml'; then
+          if ! command -v rg >/dev/null || ! command -v jq >/dev/null || ! /usr/bin/python3 -c 'import yaml'; then
             sudo apt-get update -qq
-            sudo apt-get install -y -qq ripgrep python3-yaml
+            sudo apt-get install -y -qq ripgrep jq python3-yaml
           fi
 
       - name: Verify the Zig toolchain
@@ -72,6 +72,9 @@ jobs:
         run: |
           sh scripts/check_security_boundaries.sh
           /usr/bin/python3 -B scripts/test_security_boundaries.py
+          sh scripts/test_libxev_fork.sh
+          bash scripts/test_event_loop.sh
+          bash scripts/http3_compliance/test_qlog.sh
 
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0

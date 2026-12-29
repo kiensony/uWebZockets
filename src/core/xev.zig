@@ -74,6 +74,16 @@ pub inline fn linux_listener_needs_nonblocking() bool {
     return api.backend == .epoll;
 }
 
+/// The pinned pool wakes a single idle worker per notification. A notification
+/// still in flight can hide other sleepers from shutdown's conditional wake.
+/// Broadcast after publishing shutdown, before join can reclaim the event.
+pub fn shutdown_workers(pool: *ThreadPool) void {
+    pool.shutdown();
+    if (pool.threads.load(.acquire) == null) return;
+    const io = std.Io.Threaded.global_single_threaded.io();
+    io.futexWake(u32, &pool.idle_event.state.raw, std.math.maxInt(u32));
+}
+
 /// Run a nonblocking TCP close on the owning loop. Otherwise a peer can
 /// observe FIN and reconnect before epoll collects the thread-pool result.
 pub fn order_tcp_close(completion: *Completion) void {
@@ -108,6 +118,17 @@ pub inline fn cancel_abandons_target() bool {
 /// A ready callback in this batch must leave its registration intact.
 pub inline fn cancel_owns_registration(pending: bool) bool {
     return pending and cancel_abandons_target();
+}
+
+/// On epoll, registration failures call back inside submit. Cancellations
+/// queued there belong to the next tick, but the current tick can still
+/// block on an idle listener. Use the loop's independent eventfd to advance.
+pub fn wake_pending_cancels(loop: *Loop) !void {
+    if (comptime !api.dynamic or !@hasField(Backend, "epoll")) return;
+    if (api.backend != .epoll) return;
+    const inner = &loop.backend.epoll;
+    if (inner.active == 0 or inner.submissions.empty()) return;
+    try inner.eventfd.notify();
 }
 
 /// Reports whether a close path must flush queued completions before canceling.
@@ -146,8 +167,8 @@ pub fn prefer(be: Backend) bool {
 ///
 /// IOCP and kqueue defer queued operations until the next submit. A close from
 /// the callback that queued its read or write must submit before canceling, or
-/// the cancel only marks the target dead and its callback never fires. epoll
-/// and io_uring start operations during `add`.
+/// the cancel only marks the target dead and its callback never fires.
+/// epoll drains its queue on the next tick, io_uring flushes its SQ here.
 pub fn submit(loop: *Loop) !void {
     if (comptime api.dynamic) {
         switch (api.backend) {
@@ -162,7 +183,30 @@ pub fn submit(loop: *Loop) !void {
         return;
     }
 
+    if (comptime is_kqueue()) {
+        if (!loop.flags.init) try start_kqueue_workers(loop);
+    }
     if (comptime @hasDecl(Loop, "submit")) try loop.submit();
+}
+
+/// The first tick anchors libxev's worker queue at the loop's final address.
+/// A close or file operation can reach submit before that tick. Keep all
+/// user work out of the bootstrap tick so submit never dispatches callbacks.
+fn start_kqueue_workers(loop: *Loop) !void {
+    if (loop.stopped()) return error.LoopStopped;
+    std.debug.assert(loop.completions.empty());
+    const submissions = loop.submissions;
+    const cancellations = loop.cancellations;
+    const active = loop.active;
+    loop.submissions = .{};
+    loop.cancellations = .{};
+    loop.active = 0;
+    defer {
+        loop.submissions = submissions;
+        loop.cancellations = cancellations;
+        loop.active = active;
+    }
+    try loop.run(.no_wait);
 }
 
 /// Cancels `completion` and reports the outcome through `callback`.

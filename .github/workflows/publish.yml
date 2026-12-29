@@ -146,6 +146,9 @@ jobs:
       - name: Run centralized tests
         run: nix develop "path:." -c zig build test --summary all
 
+      - name: Check both Linux backends and fallback on the tagged source
+        run: nix develop "path:." -c bash scripts/check_event_loop.sh linux
+
       - name: Run optional authentication tests
         run: nix develop "path:." -c zig build test-unit -Dsessions=true -Djwt=true --summary all
 
@@ -201,6 +204,9 @@ jobs:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:strict_string_checks=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: nix develop "path:." -c zig build test -Dsanitize=true -Doptimize=safe -Dsessions=true -Djwt=true -Dtrace=true -Ds3=true -Dcache=true -Dmcp=true --summary all
+
+      - name: Repeat event loop races with ASan, UBSan and leak detection
+        run: nix develop "path:." -c bash scripts/check_event_loop.sh sanitize
 
       - name: Run MemorySanitizer tests
         env:

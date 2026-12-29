@@ -151,6 +151,8 @@ comptime {
     _ = @import("http-test/schema_cookie_tests.zig");
     _ = @import("app-test/shared_nothing_tests.zig");
     _ = @import("core-test/signal_tests.zig");
+    _ = @import("core-test/signal_delivery_tests.zig");
+    _ = @import("core-test/wakeup_tests.zig");
     _ = @import("http-test/template_escape_tests.zig");
     _ = @import("http-test/template_tests.zig");
     _ = @import("transport-test/tls_tests.zig");
@@ -163,5 +165,7 @@ comptime {
     _ = @import("observability-test/watch_tests.zig");
     _ = @import("ws-test/ws_tests.zig");
     _ = @import("http-test/web_standards_tests.zig");
+    _ = @import("core-test/backend_selection_tests.zig");
+    _ = @import("core-test/completion_tests.zig");
     _ = @import("core-test/xev_tests.zig");
 }

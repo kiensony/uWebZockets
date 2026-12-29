@@ -78,7 +78,7 @@ fn create_thread_pool() !*xev.ThreadPool {
 }
 
 fn destroy_thread_pool(pool: *xev.ThreadPool) void {
-    pool.shutdown();
+    xev.shutdown_workers(pool);
     pool.deinit();
     std.heap.page_allocator.destroy(pool);
 }
@@ -163,13 +163,34 @@ fn create_loop(comptime allow_fallback: bool) !Loop {
         return .{ .xev_loop = handle, .thread_pool = thread_pool };
     }
 
-    return .{
-        .xev_loop = try xev.Loop.init(.{
-            .entries = 4096,
-            .thread_pool = thread_pool,
-        }),
-        .thread_pool = thread_pool,
-    };
+    var handle = try xev.Loop.init(.{ .entries = 4096, .thread_pool = thread_pool });
+    errdefer handle.deinit();
+    if (builtin.os.tag == .freebsd) try arm_freebsd_worker_wake(handle.kqueue_fd);
+    return .{ .xev_loop = handle, .thread_pool = thread_pool };
+}
+
+/// The pinned kqueue backend only wakes blocked kevent calls for worker
+/// results on Darwin. Bound the wait on FreeBSD until the fork posts a wake
+/// there too. A zero udata is an internal event and owns no callback storage.
+fn arm_freebsd_worker_wake(fd: std.posix.fd_t) !void {
+    const interval_ms = 10;
+    const changes = [_]std.c.Kevent{.{
+        .ident = 0,
+        .filter = std.c.EVFILT.TIMER,
+        .flags = std.c.EV.ADD | std.c.EV.ENABLE,
+        .fflags = 0,
+        .data = interval_ms,
+        .udata = 0,
+    }};
+    var events: [0]std.c.Kevent = .{};
+    while (true) {
+        const rc = std.c.kevent(fd, &changes, changes.len, &events, 0, null);
+        switch (std.posix.errno(rc)) {
+            .SUCCESS => return,
+            .INTR => continue,
+            else => return error.WorkerWakeUnavailable,
+        }
+    }
 }
 
 /// Releases operating-system resources after all operations have stopped.

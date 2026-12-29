@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const builtin = @import("builtin");
 const support = @import("test_support");
 const context = support.context;
@@ -1302,7 +1303,8 @@ const TcpRetirement = struct {
 
 test "tcp: kqueue nested submit preserves active read and committed write descriptors" {
     const xev = @import("xev");
-    if (comptime xev.dynamic or !xev.is_kqueue()) return error.SkipZigTest;
+    if (comptime xev.dynamic or !xev.is_kqueue())
+        return unsupported("TCP nested submit requires kqueue");
 
     var event_loop = try loop.init();
     defer loop.deinit(&event_loop);

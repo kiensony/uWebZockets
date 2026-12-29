@@ -14,12 +14,12 @@ runtime_dir=""
 
 mkdir -p "${artifact_dir}/qlog"
 artifact_dir="$(cd -- "${artifact_dir}" && pwd)"
+qlog_dir="$(mktemp -d "${artifact_dir}/qlog/run.XXXXXX")"
 
-cleanup() {
-  exit_code=$?
-  trap - EXIT
-  server_exit=""
-  if [[ -n "${server_pid}" ]] && kill -0 "${server_pid}" 2>/dev/null; then
+stop_server() {
+  local server_exit=0
+  [[ -n "${server_pid}" ]] || return 0
+  if kill -0 "${server_pid}" 2>/dev/null; then
     kill -TERM "${server_pid}" 2>/dev/null || true
     for _ in $(seq 1 50); do
       if ! kill -0 "${server_pid}" 2>/dev/null; then
@@ -32,15 +32,24 @@ cleanup() {
       kill -KILL "${server_pid}" 2>/dev/null || true
     fi
   fi
-  if [[ -n "${server_pid}" ]]; then
-    server_exit=0
-    wait "${server_pid}" 2>/dev/null || server_exit=$?
-  fi
+  wait "${server_pid}" 2>/dev/null || server_exit=$?
+  server_pid=""
   # A clean request path is not enough: deinit must drain every engine pool.
-  if [[ -n "${server_exit}" && "${server_exit}" -ne 0 && "${exit_code}" -eq 0 ]]; then
+  if [[ "${server_exit}" -ne 0 ]]; then
     printf 'HTTP/3 server exited uncleanly with status %s\n' "${server_exit}" >&2
-    exit_code="${server_exit}"
+    return "${server_exit}"
   fi
+}
+
+cleanup() {
+  exit_code=$?
+  trap - EXIT
+  stop_server || {
+    stop_status=$?
+    if [[ "${exit_code}" -eq 0 ]]; then
+      exit_code="${stop_status}"
+    fi
+  }
   if [[ -n "${runtime_dir}" && -d "${runtime_dir}" ]]; then
     rm -rf -- "${runtime_dir}"
   fi
@@ -94,6 +103,7 @@ grep -q 'Features:.*HTTP3' "${artifact_dir}/client_versions.log"
 
 (
   cd -- "${runtime_dir}"
+  export UWZ_HTTP3_REQUIRE_GRO=1
   exec "${server_command[@]}"
 ) >"${artifact_dir}/server.log" 2>&1 &
 server_pid=$!
@@ -115,6 +125,10 @@ for _ in $(seq 1 80); do
   sleep 0.25
 done
 test "${ready}" = true
+grep -Fq 'UDP receive GRO enabled' "${artifact_dir}/server.log" || {
+  printf '%s\n' 'Server did not confirm receive UDP_GRO' >&2
+  exit 1
+}
 
 curl --http3-only --insecure --fail-with-body --silent --show-error \
   --connect-timeout 5 --max-time 10 \
@@ -178,7 +192,7 @@ fi
 python3 "${script_dir}/aioquic_probe.py" \
   --expectations "${expectations}" \
   --output "${artifact_dir}/aioquic_results.json" \
-  --qlog-dir "${artifact_dir}/qlog" \
+  --qlog-dir "${qlog_dir}" \
   >"${artifact_dir}/aioquic.log" 2>&1
 
 kill -0 "${server_pid}"
@@ -210,4 +224,13 @@ jq -e --argjson count "${malformed_count}" --argjson stream_error "${stream_erro
    (.soak_fresh_connection.outcome == "response") and
    (.soak_fresh_connection.status == 200)' \
   "${artifact_dir}/aioquic_results.json" >/dev/null
+stop_server
+jq -se --slurpfile expected "${expectations}" -f "${script_dir}/qlog.jq" \
+  "${qlog_dir}"/*.qlog >"${artifact_dir}/qlog-summary.json"
+gro_batches="$(sed -n 's/^.*HTTP\/3 receive UDP_GRO batches=\([0-9][0-9]*\)$/\1/p' "${artifact_dir}/server.log")"
+[[ "${gro_batches}" =~ ^[1-9][0-9]*$ ]] || {
+  printf '%s\n' 'No validated receive UDP_GRO batch reached the HTTP/3 engine' >&2
+  exit 1
+}
+printf 'receive_udp_gro=enabled\ngro_batches=%s\n' "${gro_batches}" | tee "${artifact_dir}/gro.log"
 printf '%s\n' "HTTP/3 cross-implementation compliance passed"

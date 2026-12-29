@@ -7,6 +7,7 @@ const core_pool = @import("../core/pool.zig");
 const core_timer = @import("../core/timer.zig");
 const timer_wheel = @import("../core/timer_wheel.zig");
 const core_signal = @import("../core/signal.zig");
+const wake_guard = @import("../core/wake_guard.zig");
 const radix = @import("radix.zig");
 const xev = @import("xev");
 const PubSubEngine = @import("../ws/pubsub.zig").PubSubEngine;
@@ -353,9 +354,11 @@ pub fn configured_app_with_route_params(
         /// worker is worker 0 and the cluster installed one.
         cluster_signal_watcher: ?*core_signal.SignalWatcher = null,
         cluster_wakeup: ?xev.Async = null,
+        wakeup_guard: wake_guard.Guard = .{},
         cluster_completion: xev.Completion = .{},
         cluster_stop_requested: std.atomic.Value(bool) = .init(false),
         cluster_wakeup_active: bool = false,
+        cluster_wakeup_failure: ?xev.Async.WaitError = null,
         listeners: [max_tcp_listeners]core_tcp.TcpServer = undefined,
         bindings: [max_tcp_listeners]ListenerBinding = undefined,
         listener_count: usize = 0,
@@ -816,9 +819,8 @@ pub fn configured_app_with_route_params(
         /// Stores the cross-thread stop flag and wakes the run's async
         /// completion. The owning loop begins graceful shutdown.
         pub fn request_shutdown(self: *Self) void {
-            self.cluster_stop_requested.store(true, .release);
-            // Best effort: a stopping loop still observes the stop flag on
-            // its next wakeup or dispatch.
+            // Pair with the check after publication, including during startup.
+            self.cluster_stop_requested.store(true, .seq_cst);
             _ = self.notify_cluster();
         }
 
@@ -1046,8 +1048,12 @@ pub fn configured_app_with_route_params(
                 const deadline = if (self.drain_window) |window| window.deadline_ms else self.now_ms();
                 self.services.quiesce(deadline);
             }
-            // Shutdown continues even if the cross-thread wakeup is already closed.
-            if (self.cluster_wakeup) |*wakeup| wakeup.notify() catch {};
+            wake_guard.retire(&self.wakeup_guard);
+            if (self.cluster_wakeup_active) {
+                self.cluster_wakeup.?.notify() catch |err| {
+                    log.err("shutdown wakeup failed: {s}", .{@errorName(err)});
+                };
+            }
             if (self.cluster_signal_watcher) |watcher| watcher.stop();
             if (self.watcher) |*watch| watch.stop(self.loop.get_xev_loop());
             if (self.signal_watcher) |*watcher| watcher.stop();
@@ -1090,6 +1096,7 @@ pub fn configured_app_with_route_params(
 
         fn verify_core_shutdown(self: *Self) !void {
             if (self.drain_window != null) return error.ShutdownIncomplete;
+            if (self.cluster_wakeup_active) return error.ShutdownIncomplete;
             if (self.pool.count_active() != 0 or self.sse_pool.active_count() != 0) return error.ShutdownIncomplete;
             if (self.scheduler) |*scheduler| {
                 if (scheduler.active) return error.ShutdownIncomplete;
@@ -2161,12 +2168,16 @@ pub fn configured_app_with_route_params(
                 try self.start_file_watch();
                 if (self.cluster_wakeup == null) self.cluster_wakeup = try xev.Async.init();
                 self.arm_cluster_wakeup();
+                // Cluster workers publish when their inbox is attached.
+                // Standalone callers may allocate the notifier before run.
+                if (self.cluster_inbox == null) wake_guard.publish(&self.wakeup_guard);
                 // A request that raced the arm must not block the loop forever.
-                if (self.cluster_stop_requested.load(.acquire)) self.begin_drain();
+                if (self.cluster_stop_requested.load(.seq_cst)) self.begin_drain();
             }
             try core_loop.run(&self.loop);
             self.flush_dev_log();
             if (self.shutting_down) try self.verify_shutdown();
+            if (self.cluster_wakeup_failure) |err| return err;
             if (self.services.failure) |failure| return failure.err;
         }
 
@@ -2340,9 +2351,11 @@ pub fn configured_app_with_route_params(
 
         /// Internal ownership transfer of a worker-local inbox and wakeup.
         pub fn attach_cluster_inbox(self: *Self, inbox: *ClusterInbox) !void {
+            if (self.running or self.shutting_down or self.deinitialized) return error.ApplicationUnavailable;
             if (self.cluster_inbox != null) return error.ClusterAlreadyAttached;
-            self.cluster_wakeup = try xev.Async.init();
+            if (self.cluster_wakeup == null) self.cluster_wakeup = try xev.Async.init();
             self.cluster_inbox = inbox;
+            wake_guard.publish(&self.wakeup_guard);
         }
 
         fn arm_cluster_wakeup(self: *Self) void {
@@ -2359,8 +2372,9 @@ pub fn configured_app_with_route_params(
         }
 
         fn notify_cluster(self: *Self) bool {
-            const wakeup = if (self.cluster_wakeup) |*value| value else return false;
-            wakeup.notify() catch return false;
+            if (!wake_guard.acquire(&self.wakeup_guard)) return false;
+            defer wake_guard.release(&self.wakeup_guard);
+            self.cluster_wakeup.?.notify() catch return false;
             return true;
         }
 
@@ -2379,8 +2393,15 @@ pub fn configured_app_with_route_params(
             result: xev.Async.WaitError!void,
         ) xev.CallbackAction {
             const self = user_data.?;
-            _ = result catch {
+            result catch |err| {
+                // A failed registration leaves no way for a sender to wake
+                // this loop. Retire the notifier and drain on the owner.
                 self.cluster_wakeup_active = false;
+                self.cluster_wakeup_failure = err;
+                self.begin_shutdown();
+                xev.wake_pending_cancels(self.loop.get_xev_loop()) catch |wake_err| {
+                    log.err("waking pending cancellations failed: {s}", .{@errorName(wake_err)});
+                };
                 return .disarm;
             };
             if (self.cluster_stop_requested.load(.acquire)) {

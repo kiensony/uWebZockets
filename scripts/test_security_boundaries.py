@@ -48,6 +48,17 @@ def test_workflows():
         ("lint", "fmt", "sh scripts/check_security_boundaries.sh"),
         ("publish", "verify", "sh scripts/check_security_boundaries.sh"),
         ("windows", "runtime_tests", "zig build test-unit -Dtest-filter=iocp-retire --summary all --test-timeout 120s"),
+        ("windows", "runtime_tests", "zig build iocp-accept-error --summary all"),
+        ("windows", "runtime_tests", "bash scripts/check_event_loop.sh iocp"),
+        ("macos", "runtime_tests", "bash scripts/check_event_loop.sh kqueue"),
+        ("macos", "intel_runtime_tests", "bash scripts/check_event_loop.sh kqueue"),
+        ("test", "debug", 'nix develop "path:." -c bash scripts/check_event_loop.sh linux'),
+        ("test", "asan-ubsan", 'nix develop "path:." -c bash scripts/check_event_loop.sh sanitize'),
+        ("publish", "verify", 'nix develop "path:." -c bash scripts/check_event_loop.sh linux'),
+        ("publish", "verify", 'nix develop "path:." -c bash scripts/check_event_loop.sh sanitize'),
+        ("lint", "fmt", "bash scripts/test_event_loop.sh"),
+        ("lint", "fmt", "bash scripts/http3_compliance/test_qlog.sh"),
+        ("lint", "fmt", "sh scripts/test_libxev_fork.sh"),
     ):
         source = (ROOT / f".github/workflows/{name}.yml").read_text()
         jobs = yaml.load(source, Loader=yaml.BaseLoader)["jobs"]
@@ -60,7 +71,7 @@ def test_workflows():
             require("if" not in item and "continue-on-error" not in item, f"{name} must require {command}")
         if name == "publish":
             require(job in jobs["release"]["needs"], "release must require verification")
-        if name == "windows":
+        if "iocp-retire" in command:
             check_iocp_step(steps[0])
 
 
@@ -69,7 +80,8 @@ def check_iocp_step(step):
     require(step["shell"] == "bash", "the IOCP summary check needs Bash pipefail")
     for count, exit_code, passes in (
         ("", 0, False), ("8/8", 0, False), ("9/10", 0, False),
-        ("9/9", 1, False), ("9/9", 0, True), ("10/10", 0, True),
+        ("9/9", 1, False), ("9/9", 0, False), ("10/11", 0, False),
+        ("10/10", 1, False), ("10/10", 0, True), ("11/11", 0, True),
     ):
         summary = "Build Summary: 53/53 steps succeeded"
         if count:

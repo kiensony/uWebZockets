@@ -68,8 +68,13 @@ pub fn main(init: std.process.Init) !void {
     };
     _ = try server.post_stream("/upload", &upload_route);
     try server.listen_udp("0.0.0.0", 8443);
+    const require_gro = std.mem.eql(u8, init.environ_map.get("UWZ_HTTP3_REQUIRE_GRO") orelse "", "1");
+    if (require_gro) try server.quic_transport.?.require_gro();
     // SIGINT/SIGTERM must reach the normal drain path so `deinit` can assert
     // that every engine pool was returned.
     try server.catch_shutdown_signals();
     try server.run();
+    if (require_gro) {
+        std.log.info("HTTP/3 receive UDP_GRO batches={d}", .{server.quic_transport.?.gro_batches});
+    }
 }

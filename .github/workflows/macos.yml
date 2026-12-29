@@ -36,6 +36,9 @@ jobs:
       - name: Run macOS test suite
         run: zig build test --summary all
 
+      - name: Verify the kqueue event loop and shutdown races
+        run: bash scripts/check_event_loop.sh kqueue
+
       - name: Run S3 tests on kqueue
         run: zig build test-unit -Ds3=true -Dtrace=true -Dtest-filter=s3 --summary all --test-timeout 120s
 

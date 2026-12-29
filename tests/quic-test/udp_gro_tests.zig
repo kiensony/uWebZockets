@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const c = @import("c");
 const xev = @import("xev");
 const support = @import("test_support");
+const unsupported = @import("../skip.zig").unsupported;
 
 const Router = support.radix.Router;
 const IpAddress = std.Io.net.IpAddress;
@@ -213,7 +214,7 @@ fn ipv4_destination(fixture: *const Fixture, last_octet: u8) IpAddress {
 }
 
 test "udp GRO: IPv4 aggregates preserve segments and wildcard destination" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("IPv4 UDP_GRO requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "0.0.0.0");
@@ -233,8 +234,42 @@ test "udp GRO: IPv4 aggregates preserve segments and wildcard destination" {
     }
 }
 
+test "udp GRO: one peer switches segment size and destination between batches" {
+    if (builtin.os.tag != .linux)
+        return unsupported("UDP_SEGMENT and receive UDP_GRO require Linux");
+    var bundle = support.radix.DefaultBundle{};
+    var router = try Router.init(bundle.storage());
+    var fixture = try Fixture.init(&router, "0.0.0.0");
+    defer fixture.deinit();
+    const expected = [_][]const u8{ "aaaa", "bbbb", "cc", "ddd", "eee", "f", "gg", "hh", "plain" };
+    try fixture.start(expected.len);
+    const fd = try sender(c.AF_INET);
+    defer _ = std.posix.system.close(fd);
+    const first = ipv4_destination(&fixture, 1);
+    const second = ipv4_destination(&fixture, 2);
+    try send(fd, first, "aaaabbbbcc", 4);
+    try send(fd, first, "dddeeef", 3);
+    try send(fd, second, "gghh", 2);
+    try send(fd, second, "plain", null);
+    try fixture.run();
+
+    const engine = &fixture.transport.engine;
+    try std.testing.expectEqual(3, fixture.transport.gro_batches);
+    try std.testing.expectEqual(expected.len, engine.count);
+    const peer = engine.packets[0].peer.ip4;
+    try std.testing.expect(peer.port != 0);
+    for (engine.packets[0..engine.count], expected, 0..) |packet, value, index| {
+        const destination = if (index < 6) first.ip4 else second.ip4;
+        try std.testing.expectEqualStrings(value, packet.bytes[0..packet.length]);
+        try std.testing.expectEqual(destination.bytes, packet.local.ip4.bytes);
+        try std.testing.expectEqual(destination.port, packet.local.ip4.port);
+        try std.testing.expectEqual(peer.bytes, packet.peer.ip4.bytes);
+        try std.testing.expectEqual(peer.port, packet.peer.ip4.port);
+    }
+}
+
 test "udp GRO: IPv6 aggregates retain destination interface and peer" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("IPv6 UDP_GRO requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "::");
@@ -255,7 +290,7 @@ test "udp GRO: IPv6 aggregates retain destination interface and peer" {
 }
 
 test "udp GRO: shutdown during the first segment prevents siblings and rearming" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP_GRO segment shutdown requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "127.0.0.1");
@@ -273,7 +308,7 @@ test "udp GRO: shutdown during the first segment prevents siblings and rearming"
 }
 
 test "udp GRO: shutdown while waiting drains exactly once" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP_GRO receive cancellation requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "127.0.0.1");
@@ -286,7 +321,7 @@ test "udp GRO: shutdown while waiting drains exactly once" {
 }
 
 test "udp GRO: peers destinations and absent metadata do not inherit prior receive state" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP_GRO metadata fixture requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "0.0.0.0");
@@ -308,7 +343,7 @@ test "udp GRO: peers destinations and absent metadata do not inherit prior recei
 }
 
 test "udp GRO: oversized individual datagrams are dropped before a healthy sibling" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP_GRO size checks require Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router, "127.0.0.1");
@@ -326,7 +361,8 @@ test "udp GRO: oversized individual datagrams are dropped before a healthy sibli
 }
 
 test "udp GRO: native IPv6 addresses preserve scope and flow" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux)
+        return unsupported("IPv6 fixture checks Linux sockaddr_in6 fields");
     var address: IpAddress = .{ .ip6 = .loopback(8443) };
     address.ip6.interface.index = 7;
     address.ip6.flow = 1234;
@@ -344,7 +380,7 @@ fn bind_socket(fd: std.posix.socket_t, address: IpAddress) !support.quic_api.Soc
 }
 
 test "udp GRO: wildcard replies honor source addresses and GSO source grouping" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP GSO source grouping requires Linux");
     const transmit = try sender(c.AF_INET);
     defer _ = std.posix.system.close(transmit);
     const bound = try bind_socket(transmit, .{ .ip4 = .unspecified(0) });
@@ -379,7 +415,7 @@ test "udp GRO: wildcard replies honor source addresses and GSO source grouping" 
 }
 
 test "udp GRO: IPv6 replies honor source packet info" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("IPv6 reply fixture uses Linux packet info");
     const transmit = try sender(c.AF_INET6);
     defer _ = std.posix.system.close(transmit);
     const bound = try bind_socket(transmit, .{ .ip6 = .unspecified(0) });
@@ -410,7 +446,7 @@ test "udp GRO: IPv6 replies honor source packet info" {
 }
 
 test "udp GRO: legacy custom engines retain their datagram callback contract" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("legacy UDP receive fixture requires Linux");
     const requested = try select_backend();
     var loop = if (requested != null)
         support.loop.Loop{ .xev_loop = try xev.Loop.init(.{ .entries = 256 }) }

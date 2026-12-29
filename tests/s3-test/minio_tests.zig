@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const testing = std.testing;
 const uz = @import("test_support").public_api;
 const s3 = uz.s3;
@@ -106,10 +107,9 @@ fn check_presigned(config: s3.Config) !void {
 test "s3: MinIO integration verifies signed operations, streaming and presigned access" {
     const allocator = testing.allocator;
     const port = testing.environ.getAlloc(allocator, "UWZ_MINIO_TEST_PORT") catch |err| switch (err) {
-        error.EnvironmentVariableMissing => {
-            std.log.warn("MinIO integration skipped without the disposable server from scripts/test_minio.sh", .{});
-            return error.SkipZigTest;
-        },
+        error.EnvironmentVariableMissing => return unsupported(
+            "MinIO integration requires the disposable server from scripts/test_minio.sh",
+        ),
         else => return err,
     };
     defer allocator.free(port);

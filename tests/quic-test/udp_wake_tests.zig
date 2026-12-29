@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const c = @import("c");
 const xev = @import("xev");
 const support = @import("test_support");
+const unsupported = @import("../skip.zig").unsupported;
 
 const Router = support.radix.Router;
 const Hook = *const fn (*anyopaque) void;
@@ -190,7 +191,7 @@ test "udp wake: request during engine processing creates no autonomous pass" {
 }
 
 test "udp wake: request during packet dispatch creates no autonomous pass" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP packet dispatch fixture requires Linux");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router);
@@ -227,7 +228,8 @@ test "udp wake: processing rearms the newly shortened engine deadline" {
 }
 
 test "iocp-retire: UDP receive" {
-    if (builtin.os.tag != .windows) return error.SkipZigTest;
+    if (builtin.os.tag != .windows)
+        return unsupported("UDP receive retirement requires Windows IOCP");
     const iocp = @import("../core-test/iocp_tests.zig");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
@@ -280,12 +282,12 @@ test "udp wake: shutdown inside processing prevents timer rearm" {
 }
 
 test "udp wake: expired io_uring timer retires before its outstanding cancel is reused" {
-    if (comptime !xev.dynamic) return error.SkipZigTest;
+    if (comptime !xev.dynamic) return unsupported("udp wake requires io_uring");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var fixture = try Fixture.init(&router);
     defer fixture.deinit();
-    if (xev.backend() != .io_uring) return error.SkipZigTest;
+    if (xev.backend() != .io_uring) return unsupported("udp wake requires io_uring");
     fixture.transport.engine.delay = 0;
     fixture.transport.engine.process_hook = observe_expiration;
     try fixture.start();
@@ -308,9 +310,10 @@ fn descriptor_status(fd: xev.SocketFd) linux.E {
 }
 
 test "udp wake: isolated backend closes the started socket" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("UDP descriptor check requires Linux");
     // Only the filtered backend process can exclude unrelated descriptor reuse.
-    if (!try std.testing.environ.contains(std.testing.allocator, "UWZ_UDP_WAKE_BACKEND")) return error.SkipZigTest;
+    if (!try std.testing.environ.contains(std.testing.allocator, "UWZ_UDP_WAKE_BACKEND"))
+        return unsupported("UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     const fd = blk: {
@@ -346,14 +349,16 @@ const WorkerGate = struct {
 const watchdog: std.Io.Timeout = .{ .duration = .{ .raw = .fromSeconds(2), .clock = .awake } };
 
 test "udp wake: drain waits for a busy epoll close worker" {
-    if (comptime builtin.os.tag != .linux or !xev.dynamic) return error.SkipZigTest;
-    if (!try std.testing.environ.contains(std.testing.allocator, "UWZ_UDP_WAKE_BACKEND")) return error.SkipZigTest;
+    if (comptime builtin.os.tag != .linux or !xev.dynamic)
+        return unsupported("udp wake requires epoll");
+    if (!try std.testing.environ.contains(std.testing.allocator, "UWZ_UDP_WAKE_BACKEND"))
+        return unsupported("UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run");
     var bundle = support.radix.DefaultBundle{};
     var router = try Router.init(bundle.storage());
     var gate = WorkerGate{};
     var fixture = try Fixture.init(&router);
     defer fixture.deinit();
-    if (xev.backend() != .epoll) return error.SkipZigTest;
+    if (xev.backend() != .epoll) return unsupported("udp wake requires epoll");
     const pool = fixture.loop.thread_pool orelse return error.MissingThreadPool;
     try std.testing.expectEqual(1, pool.max_threads);
     defer {

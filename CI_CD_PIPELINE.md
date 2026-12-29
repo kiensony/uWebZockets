@@ -50,7 +50,7 @@ The offline lint check validates coverage and pin format.
 ## Lint
 
 The lint job installs Zig 0.17.1 directly instead of entering the Nix
-development shell and ensures ripgrep and PyYAML are installed. It runs
+development shell and ensures ripgrep, jq and PyYAML are installed. It runs
 the following checks.
 
 ```sh
@@ -63,6 +63,9 @@ sh scripts/check_release_version.sh
 sh scripts/check_docs.sh
 sh scripts/check_security_boundaries.sh
 /usr/bin/python3 -B scripts/test_security_boundaries.py
+sh scripts/test_libxev_fork.sh
+bash scripts/test_event_loop.sh
+bash scripts/http3_compliance/test_qlog.sh
 ```
 
 Lint also installs Nix and verifies that the native package and both Linux
@@ -87,7 +90,7 @@ check offline. It verifies policy references, owners, classification, targets,
 proof files, review conditions and the [SBOM](docs/security/sbom.json).
 Lint also exercises invalid edits. The checks use Python 3 for repository
 verification only. The native Windows job gives the `iocp-retire` subset a
-fresh build ID per attempt and requires at least nine passes with no skips.
+fresh build ID per attempt and requires at least ten passes with no skips.
 
 ## Unit and build verification
 
@@ -101,7 +104,9 @@ trigger the macOS workflow separately. The Linux jobs run:
 
 ```sh
 zig build test --summary all
+bash scripts/check_event_loop.sh linux
 zig build test -Dsanitize=true -Doptimize=safe --summary all
+bash scripts/check_event_loop.sh sanitize
 zig build msan -Dmemory-sanitize=true -Doptimize=safe --summary all
 zig build test-compile -Doptimize=safe --summary all
 zig build test-compile -Dtarget=aarch64-macos -Doptimize=safe --summary all
@@ -111,6 +116,22 @@ zig build lib -Doptimize=fast --summary all
 (cd tests/package_consumer && zig build check -Doptimize=safe)
 sh scripts/check_package_paths.sh
 ```
+
+The [event-loop gate](scripts/check_event_loop.sh) starts a fresh process
+per backend and policy. On Linux it tests epoll and io_uring, six selection
+scenarios, cancellation storms, file I/O, signal delivery, cross-thread
+wakeups and UDP. It rejects missing test counts, stale runs, unexpected
+skips and a backend mismatch. Each UDP wake run allows just the named
+opposite-backend case to skip. The sanitizer pass runs the combined
+shutdown and completion cases ten times per backend. The kqueue and IOCP
+workflows run the shared cases natively.
+
+The short CI soak runs for three seconds per backend. For the release
+record, use `bash scripts/check_event_loop.sh soak BACKEND` on a long-lived
+runner, with `epoll`, `io_uring`, `kqueue` or `iocp` as appropriate.
+Keep the command, revision and output from each run. The check requires
+86,400 seconds on the monotonic clock, complete four-phase cycles and no
+active slots. Parallel or partial run times cannot be added together.
 
 `scripts/check_package_paths.sh` reconstructs the package from the `.paths`
 entries in `build.zig.zon`, fetches that copy with `zig fetch`, and compiles the
@@ -388,10 +409,7 @@ Zig's full C-UB checks, preserves frame pointers, and isolates the vendor cache.
 CI enables ASan leak detection and makes both ASan and UBSan fail fast. A
 separate x86_64 Linux pass rebuilds the pinned C/C++ dependencies and local C
 shim with MemorySanitizer and origin tracking, then runs a focused C
-dependency-boundary smoke. It does not instrument Zig code or execute the full
-C ABI suite, and MSan cannot be combined with ASan. Full-suite MemorySanitizer
-coverage of the TLS and cluster paths stays out of scope while BoringSSL is
-built uninstrumented; the dependency-boundary smoke remains the MSan contract.
+dependency-boundary smoke. The ASan and MSan modes are mutually exclusive.
 The in-tree test runs set `use_sigaltstack=0` for sanitizer builds, because
 ASan's thread teardown munmaps whichever alternate signal stack it finds and
 Zig's thread-local stack is not page aligned; leak detection and halt-on-error
@@ -399,13 +417,13 @@ stay enabled.
 
 ### MemorySanitizer contract (permanent, 2026-10-19)
 
-The dependency-boundary smoke is the permanent MemorySanitizer contract, not an
-interim placeholder. Zig 0.17 emits no MSan instrumentation for Zig code, and
-instrumenting BoringSSL would require building and maintaining a second TLS
-toolchain whose runtime and allocator behavior differ from the shipped one.
-The current gate therefore rebuilds the pinned C/C++ dependencies and the local
-C shim with MSan and origin tracking, then runs the focused boundary smoke. It
-does not claim full-suite MSan coverage of the TLS or cluster paths.
+Zig 0.17.1 emits no MSan instrumentation for Zig code. The MSan build
+instruments the pinned C and C++ sources with origin tracking and disables
+untracked BoringSSL assembly. The [C smoke](tests/sanitizers/msan_smoke.c)
+exercises BoringSSL SHA-256, a libdeflate round trip, zlib decoding of the
+same bytes and lsquic settings. The library and shim build as prerequisites.
+The smoke does not execute the Zig runtime, TLS handshake, cluster or
+full C ABI suite.
 
 Changing this contract requires a new milestone and an ADR that supplies a
 toolchain emitting Zig MSan instrumentation, a supported instrumented BoringSSL
@@ -513,8 +531,11 @@ The native workflows install the pinned Zig release. macOS runs the full
 suite with `zig build test --summary all`. On `windows-2025`, the runtime job
 first runs `zig build test-compile --summary all` in the default mode, then
 `zig build test --summary all --test-timeout 120s`. The job repeats
-`iocp-retire` with a fresh build ID and checks the summary for at least nine
-passes and zero skips. The default build omits SQL, so the job then runs
+`iocp-retire` with a fresh build ID and checks the summary for at least ten
+passes and zero skips. `zig build iocp-accept-error` runs the synchronous
+Winsock error case separately. It expects the logged error 10038 and
+verifies that the handle is invalid, the callback ran once and the loop
+drained. The default build omits SQL, so the job also runs
 `zig build test-unit -Dsql=true -Dtest-filter=sql-iocp --summary all --test-timeout 120s`.
 The four IOCP cancellation tests use loopback sockets without a database
 service. The timeout applies to each Zig test. The job retains its 120-minute limit.
@@ -543,7 +564,9 @@ checks valid requests and trailers plus duplicate pseudo-header, pseudo-header
 ordering, and connection-specific header rejection cases. Each malformed
 request must receive `H3_MESSAGE_ERROR` while a concurrent sibling succeeds on
 the same connection; a final health request then verifies continued service.
-The gate retains server logs, traces, versions, results, and qlogs. The
+The server must enable Linux receive GRO and report at least one validated
+batch on clean shutdown. The gate retains `gro.log`, server logs, traces,
+versions, results and qlogs. The
 runner generates a one-run localhost certificate in a private temporary
 directory and deletes its key during cleanup, so clean checkouts do not depend
 on ignored developer certificates.
@@ -670,6 +693,8 @@ Existing releases need no retagging. Downstream verification tags skip this job.
   MinIO and OTLP results, skipped fixtures and outstanding allocation
   decisions in [the module contract](docs/modules.md#release-boundary).
 - Run the native Linux ASan/UBSan/LeakSanitizer and MSan passes.
+- Review the event-loop matrix, native platform jobs, 24-hour soak and
+  HTTP/3 receive GRO count alongside the corresponding qlog.
 - Run the ClusterFuzzLite bad-build check and bounded batch for all sixteen
   OSS-Fuzz targets.
 - Run Autobahn and h1spec compliance.

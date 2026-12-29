@@ -1,6 +1,7 @@
 //! Runtime backend selection and the allocation-free HTTP/1.1 framing writer.
 
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const support = @import("test_support");
 const status = support.status;
 const core_loop = support.loop;
@@ -17,7 +18,8 @@ test "xev: detect selects an available backend" {
 }
 
 test "xev: ring retry policy bounds transient io_uring resource failures" {
-    if (comptime !@hasField(xev.Backend, "io_uring")) return error.SkipZigTest;
+    if (comptime !@hasField(xev.Backend, "io_uring"))
+        return unsupported("ring retry policy requires io_uring");
 
     const backend = xev.Backend.io_uring;
     try std.testing.expectEqual(
@@ -45,8 +47,10 @@ test "xev: ring retry policy bounds transient io_uring resource failures" {
 }
 
 test "xev: ring retry policy never retries a non-io_uring backend" {
-    if (comptime !@hasField(xev.Backend, "io_uring")) return error.SkipZigTest;
-    if (comptime !@hasField(xev.Backend, "epoll")) return error.SkipZigTest;
+    if (comptime !@hasField(xev.Backend, "io_uring"))
+        return unsupported("ring retry comparison requires io_uring");
+    if (comptime !@hasField(xev.Backend, "epoll"))
+        return unsupported("ring retry comparison requires epoll");
 
     try std.testing.expectEqual(
         core_loop.RingRetryDecision.give_up,
@@ -105,7 +109,7 @@ const BackendCycle = struct {
 };
 
 test "xev: every loop in one process uses the same backend" {
-    if (comptime !xev.dynamic) return error.SkipZigTest;
+    if (comptime !xev.dynamic) return unsupported("backend selection requires dynamic libxev");
 
     var loops: [4]core_loop.Loop = undefined;
     var loop_count: usize = 0;
@@ -170,7 +174,8 @@ const EpollCase = enum {
 };
 
 fn check_epoll_cancel(scenario: EpollCase) !void {
-    if (comptime !xev.dynamic or !@hasField(xev.Backend, "epoll")) return error.SkipZigTest;
+    if (comptime !xev.dynamic or !@hasField(xev.Backend, "epoll"))
+        return unsupported("epoll cancellation requires dynamic libxev on Linux");
 
     // Only raw loops can exercise a different backend. Retire every watcher
     // before restoring the process-wide selection, including on failure.

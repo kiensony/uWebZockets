@@ -2,6 +2,7 @@ const std = @import("std");
 const c = @import("c");
 const xev = @import("xev");
 const support = @import("test_support");
+const unsupported = @import("../skip.zig").unsupported;
 
 const Router = support.radix.Router;
 
@@ -41,13 +42,13 @@ const FakeEngine = struct {
 };
 
 test "udp: segmented send preserves two equal datagrams" {
-    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .linux) return unsupported("UDP_SEGMENT requires Linux");
 
     const sender = std.c.socket(std.posix.AF.INET, std.posix.SOCK.DGRAM, 0);
-    if (sender < 0) return error.SkipZigTest;
+    if (sender < 0) return error.SocketFailed;
     defer _ = std.posix.system.close(sender);
     const receiver = std.c.socket(std.posix.AF.INET, std.posix.SOCK.DGRAM, 0);
-    if (receiver < 0) return error.SkipZigTest;
+    if (receiver < 0) return error.SocketFailed;
     defer _ = std.posix.system.close(receiver);
 
     var destination: std.posix.sockaddr.in = .{
@@ -60,19 +61,19 @@ test "udp: segmented send preserves two equal datagrams" {
         receiver,
         @ptrCast(&destination),
         @sizeOf(std.posix.sockaddr.in),
-    ) != 0) return error.SkipZigTest;
+    ) != 0) return error.BindFailed;
 
     var length: std.posix.socklen_t = @sizeOf(std.posix.sockaddr.in);
     if (std.c.getsockname(receiver, @ptrCast(&destination), &length) != 0) {
-        return error.SkipZigTest;
+        return error.SocketAddressFailed;
     }
     var timeout = std.posix.timeval{ .sec = 1, .usec = 0 };
-    std.posix.setsockopt(
+    try std.posix.setsockopt(
         receiver,
         std.posix.SOL.SOCKET,
         std.posix.SO.RCVTIMEO,
         std.mem.asBytes(&timeout),
-    ) catch return error.SkipZigTest;
+    );
 
     var first: [4]u8 = "aaaa".*;
     var second: [4]u8 = "bbbb".*;

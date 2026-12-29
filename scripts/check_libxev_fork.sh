@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # Verify the libxev dependency pin is a full fork commit and that every
 # dependency view agrees on the URL, revision, Zig package hash, and Nix hash.
+# Check the published ledger offline and compare it to fork history online.
 #
 # Usage: check_libxev_fork.sh [--offline] [--exact-mirrors]
 #   --offline skips the remote resolution step; lint and release gates run the
@@ -81,28 +82,84 @@ repo_url=${zon_url#git+}
 [ "$(sed -n '/\/libxev#/p' build.zig.zon.txt)" = "$zon_url" ] ||
     fail "build.zig.zon.txt libxev URL disagrees with build.zig.zon"
 
+ledger=docs/dependency_forks.md
+base=$(awk -F '`' '/^\| libxev \| `mitchellh\/libxev` / && $10 ~ /^[0-9a-f]+$/ { print $10 }' "$ledger")
+pin_row=$(printf '| libxev | `mitchellh/libxev` | `farbenbuilds/libxev` | `main` | `%s` | `%s` | `%s` |' \
+    "$libxev_integration_branch" "$base" "$rev")
+[ "${#base}" -eq 40 ] && [ "$(sed -n '/^| libxev | `mitchellh\//p' "$ledger")" = "$pin_row" ] ||
+    fail "libxev pin in $ledger must match the fork, integration branch and revision"
+hash_row=$(printf '| libxev | `%s` | `%s` |' "$zon_hash" "$nix_hash")
+[ "$(sed -n '/^| libxev | `libxev-/p' "$ledger")" = "$hash_row" ] ||
+    fail "libxev hashes in $ledger disagree with the manifests"
+
+# Historical proposals can reuse an ID. Only the published table supplies proof.
+patches=$(awk -F "|" '
+    function invalid(id, why) {
+        print id ": " why > "/dev/stderr"
+        failed = 1
+    }
+    /^#/ { active = ($0 == "## Patch ledger") }
+    /^\| XEV-.* \| libxev \|/ && !active {
+        if ($4 in commits) invalid($2, "historical proposal used as a published commit")
+    }
+    active && /^\| XEV-/ {
+        id = substr($2, 2, 7)
+        if (NF != 9 || $2 !~ /^ XEV-[0-9][0-9][0-9] $/ || seen[id]++)
+            invalid(id, "malformed or duplicate ledger row")
+        for (i = 3; i <= 8; i++)
+            if ($i !~ /[^[:space:]]/) invalid(id, "empty ledger field")
+        if ($7 !~ /^ Without [^[:space:]].*<br>With [^[:space:]].* $/)
+            invalid(id, "expected both Without and With test evidence")
+        count = split(substr($3, 2, length($3) - 2), refs, "<br>")
+        for (i = 1; i <= count; i++) {
+            ref = refs[i]
+            if (length(ref) != 42 || ref !~ /^`[0-9a-f]+`$/ || commits[" " ref " "]++)
+                invalid(id, "invalid or repeated published commit")
+            print id, substr(ref, 2, 40)
+        }
+    }
+    END {
+        for (i = 1; i <= 18; i++) {
+            id = sprintf("XEV-%03d", i)
+            if (!(id in seen)) invalid(id, "missing published ledger row")
+        }
+        if (failed) exit 1
+    }
+' "$ledger") || fail "invalid libxev patch ledger in $ledger"
+
 if [ "$offline" -eq 0 ]; then
     tmp_dir=$(mktemp -d "${TMPDIR:-/tmp}/uwebzockets-xev.XXXXXX")
     trap 'rm -rf "$tmp_dir"' 0 1 2 15
     git init --quiet --bare "$tmp_dir/repo"
-    if ! git -C "$tmp_dir/repo" fetch --quiet --depth 1 \
-        https://github.com/farbenbuilds/libxev "$rev" 2>/dev/null; then
-        fail "unable to resolve libxev commit $rev from farbenbuilds/libxev"
+    if ! git -C "$tmp_dir/repo" fetch --quiet --no-tags \
+        https://github.com/farbenbuilds/libxev "$rev" \
+        "refs/heads/$libxev_integration_branch:refs/heads/uwz" \
+        "refs/heads/main:refs/heads/mirror"; then
+        fail "unable to resolve libxev commit $rev and its fork history"
     fi
     git -C "$tmp_dir/repo" cat-file -e "$rev^{commit}" ||
         fail "pinned libxev revision is not a commit on farbenbuilds/libxev"
 
-    branch_tip=$(git ls-remote --exit-code https://github.com/farbenbuilds/libxev "refs/heads/$libxev_integration_branch" 2>/dev/null | sed -n '1s/[[:space:]].*//p') ||
-        fail "unable to resolve the $libxev_integration_branch integration branch"
-    [ -n "$branch_tip" ] || fail "$libxev_integration_branch has no tip"
-    if [ "$branch_tip" != "$rev" ]; then
-        git -C "$tmp_dir/repo" fetch --quiet \
-            https://github.com/farbenbuilds/libxev \
-            "refs/heads/$libxev_integration_branch:refs/heads/uwz" 2>/dev/null ||
-            fail "unable to fetch the $libxev_integration_branch history"
-        git -C "$tmp_dir/repo" merge-base --is-ancestor "$rev" refs/heads/uwz ||
-            fail "pinned libxev revision is not on $libxev_integration_branch"
-    fi
+    git -C "$tmp_dir/repo" merge-base --is-ancestor "$rev" refs/heads/uwz ||
+        fail "pinned libxev revision is not on $libxev_integration_branch"
+    [ "$(git -C "$tmp_dir/repo" merge-base "$rev" refs/heads/mirror)" = "$base" ] ||
+        fail "libxev pin has a different upstream base than $ledger"
+
+    # Compare every patch to its own ID, including follow-ups on merged branches.
+    git -C "$tmp_dir/repo" log --no-merges --format='@%H %s%n%B' "$base..$rev" > "$tmp_dir/history"
+    awk '
+        /^@[0-9a-f]+ / {
+            if ($2 !~ /^uwz\(/) exit 1
+            sha = substr($1, 2)
+            total++
+        }
+        /^Ledger: / { print $2, sha; recorded++ }
+        END { if (total != recorded) exit 1 }
+    ' "$tmp_dir/history" > "$tmp_dir/commits" || fail "unledgered libxev patch in fork history"
+    LC_ALL=C sort "$tmp_dir/commits" > "$tmp_dir/actual"
+    printf '%s\n' "$patches" | LC_ALL=C sort > "$tmp_dir/expected"
+    diff -u "$tmp_dir/expected" "$tmp_dir/actual" ||
+        fail "libxev patch commits disagree with $ledger"
 
     sh "$script_dir/check_mirror_state.sh" \
         libxev \

@@ -2,6 +2,7 @@
 //! transport behavior, and TLS trust handling.
 
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const c = @import("c");
 const xev = @import("xev");
 const support = @import("test_support");
@@ -471,7 +472,8 @@ test "client request: configured DNS authority controls Host for a numeric peer"
 }
 
 test "JWKS rejects endpoint configuration before starting network work" {
-    if (!@import("module_options").jwt) return error.SkipZigTest;
+    if (!@import("module_options").jwt)
+        return unsupported("JWKS endpoint validation requires -Djwt=true");
     const jwks = support.public_api.jwt.jwks;
     var config: jwks.Config = .{ .peer = "127.0.0.1", .authority = "issuer.example", .path = "/jwks", .ca_path = "ca.pem" };
     try jwks.validate_config(config);
@@ -1836,7 +1838,8 @@ const DrainCapture = struct {
 };
 
 test "client IOCP retains a pending receive through cancellation" {
-    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .windows)
+        return unsupported("client receive cancellation requires Windows IOCP");
     var instance = try client.client(1).init(std.testing.io);
     defer instance.deinit();
     const peer = try WindowsPeer.bind();
@@ -1864,7 +1867,8 @@ test "client IOCP retains a pending receive through cancellation" {
 }
 
 test "client IOCP reports refusal before a sufficient deadline" {
-    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .windows)
+        return unsupported("client connection refusal requires Windows IOCP");
     var instance = try client.client(1).init(std.testing.io);
     defer instance.deinit();
     const peer = try WindowsPeer.bind();
@@ -1879,7 +1883,8 @@ test "client IOCP reports refusal before a sufficient deadline" {
 }
 
 test "client IOCP deadline wins before queued connect and slot reuse" {
-    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .windows)
+        return unsupported("client connect deadline requires Windows IOCP");
     var instance = try client.client(1).init(std.testing.io);
     defer instance.deinit();
     const peer = try WindowsPeer.bind();
@@ -1916,7 +1921,8 @@ test "client IOCP deadline wins before queued connect and slot reuse" {
 }
 
 test "client IOCP retains a write whose completion races the deadline" {
-    if (@import("builtin").os.tag != .windows) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .windows)
+        return unsupported("client write deadline requires Windows IOCP");
     var instance = try client.client(1).init(std.testing.io);
     defer instance.deinit();
     const peer = try WindowsPeer.bind();
@@ -1965,7 +1971,8 @@ fn jwks_response(out: []u8, kid: []const u8, encoded_key: []const u8, extra_keys
 }
 
 test "JWKS loopback verifies authority, replaces keys, and expires after a failed refresh" {
-    if (!@import("module_options").jwt) return error.SkipZigTest;
+    if (!@import("module_options").jwt)
+        return unsupported("JWKS loopback refresh requires -Djwt=true");
     const vectors = @import("../support/jwt_vectors.zig");
     const uz = support.public_api;
     const jwt = uz.jwt;
@@ -2094,7 +2101,8 @@ const JwksRouteClock = struct {
 
 test "JWKS-backed auth route admits a verified bearer token over loopback" {
     const options = @import("module_options");
-    if (!options.jwt or !options.sessions) return error.SkipZigTest;
+    if (!options.jwt or !options.sessions)
+        return unsupported("JWKS auth route requires -Djwt=true and -Dsessions=true");
     const routes_module = @import("auth_routes");
     const uz = support.public_api;
     const key = try Ed25519.KeyPair.generateDeterministic(@splat(9));

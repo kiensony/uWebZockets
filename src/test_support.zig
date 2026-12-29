@@ -49,6 +49,7 @@ pub const tcp = @import("core/tcp.zig");
 pub const timer = @import("core/timer.zig");
 pub const timer_wheel = @import("core/timer_wheel.zig");
 pub const signal = @import("core/signal.zig");
+pub const wake_guard = @import("core/wake_guard.zig");
 pub const simd = @import("core/simd.zig");
 pub const template_escape = @import("template/escape.zig");
 pub const transport = @import("core/transport.zig");
