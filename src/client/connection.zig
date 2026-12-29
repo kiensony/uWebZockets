@@ -20,6 +20,8 @@ const request_builder = @import("request.zig");
 const observation = @import("observation.zig");
 
 const log = std.log.scoped(.client);
+// The pinned backend list offers kqueue only on single-backend targets.
+const kqueue = !xev.dynamic and xev.is_kqueue();
 
 const Request = types.Request;
 const FetchOptions = types.FetchOptions;
@@ -301,10 +303,9 @@ pub const ClientConnection = struct {
             );
         }
 
-        if (builtin.os.tag == .windows) {
-            self.maybe_release();
-            return;
-        }
+        // A nested kqueue submit can start a close worker before the next
+        // tick processes cancellations. IOCP also needs the original socket.
+        if (builtin.os.tag == .windows or kqueue) return self.maybe_release();
 
         self.socket.close(loop, &self.close_completion, ClientConnection, self, on_close);
     }
@@ -320,6 +321,9 @@ pub const ClientConnection = struct {
         if (builtin.os.tag == .windows and !self.close_complete) {
             tcp.close_socket(xev.tcp_fd(self.socket));
             self.close_complete = true;
+        }
+        if (kqueue and !self.close_complete and self.close_completion.state() == .dead) {
+            self.socket.close(self.loop.?, &self.close_completion, ClientConnection, self, on_close);
         }
         if (!self.close_complete) return;
 

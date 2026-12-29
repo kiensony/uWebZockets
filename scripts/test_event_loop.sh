@@ -17,11 +17,11 @@ zig() {
     fi
     case $filter in
         'event loop:')
-            passed=14 total=14
+            passed=15 total=15
             case $trial in
                 cached) echo 'Build Summary: 53/53 steps succeeded'; return ;;
-                missing) passed=13 total=13 ;;
-                skipped) passed=13 skipped=' (1 skipped)' ;;
+                missing) passed=14 total=14 ;;
+                skipped) passed=14 skipped=' (1 skipped)' ;;
                 wrong-backend) backend=other ;;
                 empty) passed=0 total=0 ;;
             esac
@@ -93,7 +93,7 @@ for policy in native seccomp unsupported setup resources memlock; do
 done
 sanitized=$(gate sanitized sanitize)
 for backend in epoll io_uring; do
-    [[ $(grep -c "^runtime backend=$backend" <<<"$sanitized") -ge 140 ]]
+    [[ $(grep -c "^runtime backend=$backend" <<<"$sanitized") -ge 150 ]]
 done
 # Environment overrides cannot shorten the release trial.
 proof=$(UWZ_SOAK_SECONDS=1 gate valid soak epoll)

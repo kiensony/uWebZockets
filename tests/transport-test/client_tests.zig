@@ -1837,6 +1837,56 @@ const DrainCapture = struct {
     }
 };
 
+test "event loop: client cancellation retains its socket across a nested submit" {
+    try @import("../core-test/runtime_backend.zig").before_app();
+    var instance = try client.client(1).init(std.testing.io);
+    defer instance.deinit();
+    const loop = instance.loop.get_xev_loop();
+    const slot = &instance.slots[0];
+
+    // A silent listener leaves the receive pending until we cancel it.
+    const windows = @import("builtin").os.tag == .windows;
+    const Target = enum { read, read_write, connect };
+    for ([_]Target{ .read, .read_write, .connect }) |target| {
+        var listener = if (windows) try WindowsPeer.bind() else try listen_loopback(std.testing.io);
+        defer if (windows) {
+            support.tcp.close_socket(xev.tcp_fd(listener.socket));
+        } else listener.deinit(std.testing.io);
+        if (windows) try listener.socket.listen(4);
+        const port = if (windows) listener.port else listener.socket.address.getPort();
+        var capture = DrainCapture{ .owner = &instance };
+        try instance.fetch(.{ .host = "127.0.0.1" }, .{ .port = port }, &capture, DrainCapture.record);
+        while (target != .connect and slot.active and slot.phase != .teardown) {
+            if (slot.read_active and (target == .read_write or !slot.write_active)) break;
+            try loop.run(.once);
+        }
+
+        slot.cancel();
+        slot.cancel();
+        const pending = switch (target) {
+            .read => slot.read_active and slot.read_cancel_active and !slot.write_active,
+            .read_write => slot.read_active and slot.read_cancel_active and
+                slot.write_active and slot.write_cancel_active,
+            .connect => slot.connect_active and slot.connect_cancel_active,
+        };
+        // kqueue dispatches a queued close to a worker on submit, before
+        // the next tick can process the separate cancellation queue.
+        const early_close = xev.is_kqueue() and slot.close_completion.state() != .dead;
+        try xev.submit(loop);
+        const live = if (comptime !xev.dynamic and xev.is_kqueue())
+            std.c.fcntl(xev.tcp_fd(slot.socket), std.posix.F.GETFD) >= 0
+        else
+            true;
+        const retained = !slot.close_complete and instance.free_count == 0 and capture.calls == 0;
+        try instance.run();
+        try std.testing.expect(pending);
+        if (early_close) return error.ClientCloseBeforeCancelRetirement;
+        try std.testing.expect(live);
+        try std.testing.expect(retained);
+        try capture.expect_failure(.closed);
+    }
+}
+
 test "client IOCP retains a pending receive through cancellation" {
     if (@import("builtin").os.tag != .windows)
         return unsupported("client receive cancellation requires Windows IOCP");

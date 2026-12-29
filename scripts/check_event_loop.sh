@@ -59,7 +59,7 @@ matrix() {
     local -x UWZ_RUNTIME_BACKEND=$1
     local i other
     for ((i=0; i<repetitions; i++)); do
-        check 'event loop:' 14
+        check 'event loop:' 15
     done
     UWZ_SOAK_SECONDS=3 check 'completion soak:' 1
     if [[ $1 != iocp ]]; then check 'signal pipe:' 1; fi
