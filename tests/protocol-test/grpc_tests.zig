@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("skip").unsupported;
 const builtin = @import("builtin");
 const support = @import("test_support");
 const uz = support.public_api;
@@ -151,7 +152,8 @@ test "gRPC h2c unary completes without application allocations after startup" {
     // loopback connect, so the server thread cannot drain and the test runner
     // hangs until the job timeout. Frame and streaming coverage above still
     // runs on Windows; native gRPC runtime remains a Windows follow-up.
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows)
+        return unsupported("gRPC h2c loopback cannot drain canceled IOCP connects");
     var execution: Execution = .{};
     const methods = [_]grpc.Method{
         .{ .path = "/test.Service/Call", .mode = .unary, .handle = handle, .context = &execution },

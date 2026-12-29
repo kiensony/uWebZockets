@@ -1,6 +1,7 @@
 const std = @import("std");
 const xev = @import("xev");
 const support = @import("test_support");
+const accept_socket_open = @import("iocp_handle.zig").accept_socket_open;
 const loop = support.loop;
 const tcp = support.tcp;
 const sockaddr = std.os.windows.ws2_32.sockaddr;
@@ -48,6 +49,7 @@ test "iocp-retire: queued accept without a peer" {
     const pending = expect_pending(fd, server.close_complete);
     const submitted = server.accept_completion.flags.state;
     const internal = server.accept_completion.op.accept.internal_accept_socket;
+    const live = accept_socket_open(internal);
     const armed = server.accept_completion.state() == .active and
         server.accept_cancel_completion.state() == .active;
     try loop.run(&event_loop);
@@ -56,8 +58,9 @@ test "iocp-retire: queued accept without a peer" {
     try std.testing.expect(before_submit == null);
     try std.testing.expectEqual(.active, submitted);
     try std.testing.expect(armed);
+    try std.testing.expect(try live);
     try std.testing.expect(server.accept_completion.op.accept.internal_accept_socket == null);
-    try std.testing.expect(!try socket_open(internal orelse return error.MissingAcceptSocket));
+    try std.testing.expect(!try accept_socket_open(internal));
     try std.testing.expect(server.close_complete);
     try std.testing.expect(!try socket_open(fd));
     try std.testing.expect(server.accept_completion.state() == .dead);
@@ -125,6 +128,7 @@ test "iocp-retire: submitted AcceptEx cancellation clears and closes the interna
     try xev.submit(backend);
     const submitted = target.flags.state;
     const internal = target.op.accept.internal_accept_socket;
+    const live = accept_socket_open(internal);
     loop.cancel(backend, target, cancel, AcceptCancellation, &probe, AcceptCancellation.canceled);
     try loop.run(&event_loop);
 
@@ -133,9 +137,10 @@ test "iocp-retire: submitted AcceptEx cancellation clears and closes the interna
     try std.testing.expectEqual(1, probe.cancel_calls);
     try std.testing.expectError(error.Canceled, probe.accept_result);
     try probe.cancel_result;
+    try std.testing.expect(try live);
     try std.testing.expect(probe.cleared_on_error);
     try std.testing.expect(target.op.accept.internal_accept_socket == null);
-    try std.testing.expect(!try socket_open(internal orelse return error.MissingAcceptSocket));
+    try std.testing.expect(!try accept_socket_open(internal));
     try std.testing.expect(try socket_open(listener));
     try std.testing.expectEqual(.dead, target.state());
     try std.testing.expectEqual(.dead, cancel.state());
@@ -214,7 +219,12 @@ test "iocp-retire: rearm accepts a second peer while the first socket stays live
     try std.testing.expect(!pair.uncleared);
     try std.testing.expect(pair.completion.op.accept.internal_accept_socket == null);
     try std.testing.expect(pair.handles[0] != pair.handles[1]);
-    for (pair.handles) |fd| try std.testing.expect(try socket_open(fd));
+    for (pair.handles) |fd| {
+        try std.testing.expect(try socket_open(fd));
+        var connection = tcp.TcpConnection{ .socket = xev.TCP.initFd(fd) };
+        connection.capture_peer();
+        try std.testing.expectEqualStrings("127.0.0.1", connection.peer_ip());
+    }
 }
 
 const SlotPool = support.pool.freelist_pool(tcp.TcpConnection, 1);

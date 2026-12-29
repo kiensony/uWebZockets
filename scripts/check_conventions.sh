@@ -92,6 +92,11 @@ if rg_gate -n -g '*.zig' 'std\.io\.getStdOut|std\.io\.getStdErr' src; then
     failed=1
 fi
 
+if rg_gate -n -g '*.zig' -g '!tests/skip.zig' '\berror\.SkipZigTest\b' tests; then
+    printf '%s\n' "report test skip reasons through tests/skip.zig"
+    failed=1
+fi
+
 if rg_gate -n -g '*.zig' -g '*.zon' --pcre2 '\b(?:TODO|FIXME|XXX|HACK)\b' build.zig builds src examples tests fuzz; then
     printf '%s\n' "TODO, FIXME, XXX, and HACK markers are not permitted"
     failed=1

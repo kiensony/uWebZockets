@@ -2,6 +2,7 @@
 //! regression separately so the Zig test runner can still reject error logs.
 const std = @import("std");
 const xev = @import("xev");
+const accept_socket_open = @import("iocp_handle.zig").accept_socket_open;
 const windows = std.os.windows;
 
 pub const std_options: std.Options = .{ .log_level = .info };
@@ -18,15 +19,6 @@ const create_event = @extern(CreateEventFn, .{
     .library_name = "kernel32",
 });
 
-/// The handle remains queryable until the fork actually closes it.
-const GetHandleInformationFn = *const fn (
-    handle: windows.HANDLE,
-    flags: *u32,
-) callconv(.winapi) windows.BOOL;
-const get_handle_information = @extern(GetHandleInformationFn, .{
-    .name = "GetHandleInformation",
-    .library_name = "kernel32",
-});
 extern "ws2_32" fn closesocket(socket: usize) callconv(.winapi) c_int;
 
 /// Observe the ownership boundary before the loop returns to the caller.
@@ -66,6 +58,7 @@ pub fn main() !void {
     var completion = xev.Completion{};
     listener.accept(&backend, &completion, Probe, &probe, Probe.record);
     completion.op.accept.internal_accept_socket = fd;
+    const live = accept_socket_open(fd);
     try xev.submit(&backend);
 
     // Even an immediate rejection must deliver its callback on the next tick.
@@ -74,12 +67,11 @@ pub fn main() !void {
     const early = probe.calls != 0;
     try backend.run(.until_done);
 
-    var flags: u32 = undefined;
-    if (get_handle_information(fd, &flags) != .FALSE) {
+    if (try accept_socket_open(fd)) {
         if (closesocket(@intFromPtr(fd)) != 0) return error.CleanupFailed;
         return error.AcceptSocketLeaked;
     }
-    if (windows.GetLastError() != .INVALID_HANDLE) return error.HandleProbeFailed;
+    if (!try live) return error.AcceptSocketClosedEarly;
     if (!immediate) return error.ExpectedImmediateFailure;
     if (early or probe.calls != 1) return error.InvalidCallbackDelivery;
     if (!probe.winsock_failure) return error.ExpectedWinsockFailure;

@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const builtin = @import("builtin");
 const xev = @import("xev");
 const support = @import("test_support");
@@ -62,7 +63,8 @@ const Fixture = struct {
     callback_tail_len: usize = 0,
 
     fn init(self: *Fixture) !void {
-        if (builtin.os.tag != .linux and builtin.os.tag != .macos) return error.SkipZigTest;
+        if (builtin.os.tag != .linux and builtin.os.tag != .macos)
+            return unsupported("SQL receive loopback fixture requires Linux or macOS");
         {
             self.loop = try support.loop.init();
             errdefer support.loop.deinit(&self.loop);

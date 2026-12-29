@@ -3526,8 +3526,6 @@ const WinsockSetsockoptFn = *const fn (
     c_int,
 ) callconv(.winapi) c_int;
 
-/// Enables address reuse on an IOCP socket handle.
-///
 /// Zig's `std.posix` has no socket-option entry point for Windows, so the
 /// winsock symbol is bound here and only referenced by the Windows branch.
 const winsock_setsockopt = @extern(WinsockSetsockoptFn, .{
@@ -3543,6 +3541,21 @@ fn set_reuse_address_windows(fd: std.os.windows.HANDLE) !void {
         std.os.windows.ws2_32.SO.REUSEADDR,
         @ptrCast(&value),
         @sizeOf(c_int),
+    );
+    if (result != 0) return error.SocketOptionFailed;
+}
+
+/// AcceptEx leaves the new socket without the listener's context. Set it
+/// before dispatch so Winsock can report both the local and peer addresses.
+fn update_accept_context_windows(accepted: SocketFd, listener: SocketFd) !void {
+    const ws = std.os.windows.ws2_32;
+    const handle = @intFromPtr(listener);
+    const result = winsock_setsockopt(
+        @intFromPtr(accepted),
+        ws.SOL.SOCKET,
+        ws.SO.UPDATE_ACCEPT_CONTEXT,
+        @ptrCast(&handle),
+        @sizeOf(usize),
     );
     if (result != 0) return error.SocketOptionFailed;
 }
@@ -3815,16 +3828,23 @@ fn on_accept_complete(
         return retire_accept(server);
     };
 
-    server.accept_fail_streak = 0;
-
     if (server.closing and !server.finish_accepted) {
         // AcceptEx can win cancellation and transfer a live socket.
         close_unregistered_socket(accepted_socket);
         return retire_accept(server);
     }
 
-    request_quickack(xev.tcp_fd(accepted_socket));
-    set_nodelay(xev.tcp_fd(accepted_socket));
+    const fd = xev.tcp_fd(accepted_socket);
+    if (builtin.os.tag == .windows) {
+        update_accept_context_windows(fd, xev.tcp_fd(server.listener)) catch |err| {
+            close_unregistered_socket(accepted_socket);
+            if (server.closing) return retire_accept(server);
+            return accept_failed(server, loop, err);
+        };
+    }
+    server.accept_fail_streak = 0;
+    request_quickack(fd);
+    set_nodelay(fd);
     server.on_connection(accepted_socket, server.user_data);
     if (server.closing) return retire_accept(server);
     return .rearm;

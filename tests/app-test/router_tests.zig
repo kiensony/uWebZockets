@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const builtin = @import("builtin");
 const xev = @import("xev");
 const support = @import("test_support");
@@ -17,17 +18,16 @@ fn dummy_handler(req: *Request, res: *Response) void {
 
 fn exact_handler(_: *Request, _: *Response) void {}
 
-/// Counts open descriptors through /proc; null when the platform has no procfs.
-fn open_fd_count() ?usize {
-    var dir = std.Io.Dir.openDirAbsolute(
+fn open_fd_count() !usize {
+    var dir = try std.Io.Dir.openDirAbsolute(
         std.testing.io,
         "/proc/self/fd",
         .{ .iterate = true },
-    ) catch return null;
+    );
     defer dir.close(std.testing.io);
     var iterator = dir.iterate();
     var count: usize = 0;
-    while (iterator.next(std.testing.io) catch return null) |_| count += 1;
+    while (try iterator.next(std.testing.io)) |_| count += 1;
     return count;
 }
 
@@ -645,7 +645,7 @@ test "router: timing wheel reaps a silent connection" {
 }
 
 test "router: failed metrics install leaves no listener resources" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("metrics listener cleanup requires Linux");
 
     const TestApp = app.configured_app_with_timeout(1, 1024, 4096, 120_000);
     const metrics_config = comptime config_module.default_config.with(.{
@@ -667,14 +667,17 @@ test "router: failed metrics install leaves no listener resources" {
         try std.testing.expectEqual(1, server.listener_count);
         return;
     }
-    const before = open_fd_count() orelse return error.SkipZigTest;
+    const before = open_fd_count() catch |err| switch (err) {
+        error.FileNotFound => return unsupported("metrics listener cleanup requires /proc/self/fd"),
+        else => return err,
+    };
     for (0..16) |_| {
         try std.testing.expectError(
             error.RouteAlreadyRegistered,
             server.listen("127.0.0.1", 0),
         );
     }
-    const after = open_fd_count() orelse return error.SkipZigTest;
+    const after = try open_fd_count();
 
     // The failed install must not strand the listener or sweeper timer.
     try std.testing.expectEqual(before, after);

@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const support = @import("test_support");
 const testing = std.testing;
 const TcpConnection = support.tcp.TcpConnection;
@@ -13,7 +14,8 @@ test "drain: peer half-close after the final HTTP/2 stream beats the next worker
 }
 
 fn check_last_http2_write(polled: bool) !void {
-    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .linux)
+        return unsupported("HTTP/2 final write after peer half-close requires Linux");
     var loop = try support.loop.init();
     defer support.loop.deinit(&loop);
     var pair: [2]std.posix.fd_t = undefined;
@@ -40,7 +42,8 @@ fn check_last_http2_write(polled: bool) !void {
 }
 
 test "drain: HTTP/2 peer half-close lets a parked PING ACK follow queued output" {
-    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .linux)
+        return unsupported("HTTP/2 PING ACK after peer half-close requires Linux");
     const linux = std.os.linux;
     const Session = support.tcp.Http2Session;
     var storage = Session.Bundle(Session.default_capacities){};

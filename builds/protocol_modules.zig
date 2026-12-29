@@ -120,6 +120,7 @@ pub fn add_tests(
         if (suite.module == grpc) {
             root.addImport("test_support", test_support);
             root.addImport("uz.proto", proto);
+            root.addAnonymousImport("skip", .{ .root_source_file = b.path("tests/skip.zig") });
         }
         sanitizer.attach(root);
         const tests = b.addTest(.{

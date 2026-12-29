@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const support = @import("test_support");
 const service = support.public_api.modules;
 
@@ -692,7 +693,8 @@ test "modules: App startup rollback drains pending tasks and preserves the owner
 
 test "modules: lifecycle_expiry_before_cancel_drains" {
     // kqueue and IOCP can enqueue a second timer callback for a dead target.
-    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    if (@import("builtin").os.tag != .linux)
+        return unsupported("lifecycle timer expiry before cancellation requires Linux");
     try check_lifecycle_drain(.expired);
 }
 

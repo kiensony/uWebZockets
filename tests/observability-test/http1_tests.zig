@@ -1,5 +1,6 @@
 //! Exercise the real socket lifecycle with terminal logging switched off.
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const support = @import("test_support");
 const testing = std.testing;
 const options = @import("module_options");
@@ -286,7 +287,8 @@ test "tcp observation keeps streamed upload pending until stream_file finishes" 
 }
 
 test "tcp observation keeps streamed upload pending until send_file finishes" {
-    if (!support.zero_copy.kernel_send_supported) return error.SkipZigTest;
+    if (!support.zero_copy.kernel_send_supported)
+        return unsupported("streamed upload completion observation requires kernel sendfile");
     try expect_upload_file(true);
 }
 

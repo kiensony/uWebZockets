@@ -60,9 +60,12 @@ fn dummy_accept(socket: @import("xev").TCP, user_data: ?*anyopaque) void {
 
 // test tcp server initialization.
 test "core: tcp listener port supports IPv6" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
-    const server = tcp.init_server("::1", 0, dummy_accept, null) catch
-        return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("IPv6 listener port test requires POSIX");
+    const server = tcp.init_server("::1", 0, dummy_accept, null) catch |err| switch (err) {
+        error.AddressFamilyNotSupported => return unsupported("TCP listener requires IPv6 support"),
+        error.AddressNotAvailable => return unsupported("TCP listener requires IPv6 loopback"),
+        else => return err,
+    };
     defer tcp.close_socket(@import("xev").tcp_fd(server.listener));
     try std.testing.expect(try tcp.listener_port(&server) != 0);
 }
@@ -299,7 +302,7 @@ fn expect_boundary(completion: *const @import("xev").Completion, expected_ns: u6
 }
 
 test "core: scheduler arms a full tick across a second boundary" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("scheduler tick boundary test requires Linux");
     var event_loop = try loop.init();
     defer loop.deinit(&event_loop);
     var io = std.testing.io;
@@ -472,11 +475,11 @@ test "tcp: accept retry delay backs off to a bounded ceiling" {
 }
 
 test "core: accept failures arm and drain a bounded retry timer" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("accept retry test requires socketpair");
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer _ = std.posix.system.close(pair[1]);
 
@@ -491,7 +494,7 @@ test "core: accept failures arm and drain a bounded retry timer" {
     };
 
     tcp.accept_start(&server, &event_loop);
-    if (std.c.write(pair[1], "x", 1) != 1) return error.SkipZigTest;
+    if (std.c.write(pair[1], "x", 1) != 1) return error.WriteFailed;
 
     // A non-listening socket makes accept fail. The first failure rearms; a
     // second consecutive failure must disarm accept and arm the timer.
@@ -609,11 +612,11 @@ test "tcp: suffix ring copy resumes at every skip offset" {
 }
 
 test "tcp: empty-ring write takes the direct sendmsg path" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("direct sendmsg test requires Linux");
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);
@@ -646,7 +649,8 @@ test "tcp: empty-ring write takes the direct sendmsg path" {
 }
 
 test "tcp: file response keeps the body pump armed before the head write" {
-    if (!zero_copy.kernel_send_supported) return error.SkipZigTest;
+    if (!zero_copy.kernel_send_supported)
+        return unsupported("file response body pump test requires kernel sendfile");
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -664,7 +668,7 @@ test "tcp: file response keeps the body pump armed before the head write" {
         0,
         &pair,
     ) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer _ = std.posix.system.close(pair[1]);
 
@@ -713,11 +717,11 @@ test "tcp: file response keeps the body pump armed before the head write" {
 }
 
 test "tcp: write batch defers and flushes pipelined responses in order" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows) return unsupported("pipelined write test requires socketpair");
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);
@@ -762,7 +766,7 @@ test "tcp: write batch defers and flushes pipelined responses in order" {
 }
 
 test "tcp: direct batch flush settles websocket backpressure" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("direct WebSocket batch flush requires Linux");
 
     const Drain = struct {
         var calls: usize = 0;
@@ -775,7 +779,7 @@ test "tcp: direct batch flush settles websocket backpressure" {
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);
@@ -807,11 +811,11 @@ test "tcp: direct batch flush settles websocket backpressure" {
 }
 
 test "tcp: write batch drains before a pipelined overflow" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("write batch overflow test requires Linux");
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);
@@ -851,14 +855,14 @@ test "tcp: write batch drains before a pipelined overflow" {
 }
 
 test "tcp: set_nodelay enables TCP_NODELAY on a socket" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("TCP_NODELAY option test requires Linux");
 
     const fd = std.c.socket(
         std.posix.AF.INET,
         std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC,
         0,
     );
-    if (fd < 0) return error.SkipZigTest;
+    if (fd < 0) return error.SocketFailed;
     defer _ = std.c.close(fd);
 
     tcp.set_nodelay(fd);
@@ -877,10 +881,11 @@ test "tcp: set_nodelay enables TCP_NODELAY on a socket" {
 }
 
 test "tcp: set_nodelay tolerates a reset peer" {
-    if (builtin.os.tag != .macos and builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .macos and builtin.os.tag != .linux)
+        return unsupported("TCP_NODELAY peer reset test requires macOS or Linux");
 
     const listener_fd = std.c.socket(std.posix.AF.INET, std.posix.SOCK.STREAM, 0);
-    if (listener_fd < 0) return error.SkipZigTest;
+    if (listener_fd < 0) return error.SocketFailed;
     defer _ = std.c.close(listener_fd);
 
     var address: std.posix.sockaddr.in = .{
@@ -890,27 +895,27 @@ test "tcp: set_nodelay tolerates a reset peer" {
         .zero = @as([8]u8, @splat(0)),
     };
     if (std.c.bind(listener_fd, @ptrCast(&address), @sizeOf(@TypeOf(address))) != 0) {
-        return error.SkipZigTest;
+        return error.BindFailed;
     }
-    if (std.c.listen(listener_fd, 1) != 0) return error.SkipZigTest;
+    if (std.c.listen(listener_fd, 1) != 0) return error.ListenFailed;
 
     var address_length: std.posix.socklen_t = @sizeOf(@TypeOf(address));
     if (std.c.getsockname(listener_fd, @ptrCast(&address), &address_length) != 0) {
-        return error.SkipZigTest;
+        return error.GetSockNameFailed;
     }
 
     const client_fd = std.c.socket(std.posix.AF.INET, std.posix.SOCK.STREAM, 0);
-    if (client_fd < 0) return error.SkipZigTest;
+    if (client_fd < 0) return error.SocketFailed;
     var client_open = true;
     defer if (client_open) {
         _ = std.c.close(client_fd);
     };
     if (std.c.connect(client_fd, @ptrCast(&address), address_length) != 0) {
-        return error.SkipZigTest;
+        return error.ConnectFailed;
     }
 
     const accepted_fd = std.c.accept(listener_fd, null, null);
-    if (accepted_fd < 0) return error.SkipZigTest;
+    if (accepted_fd < 0) return error.AcceptFailed;
     defer _ = std.c.close(accepted_fd);
 
     var linger = std.posix.linger{ .onoff = 1, .linger = 0 };
@@ -939,7 +944,8 @@ test "tcp: set_nodelay tolerates a reset peer" {
 }
 
 test "tcp: set_nodelay tolerates an invalid descriptor" {
-    if (builtin.os.tag == .windows) return error.SkipZigTest;
+    if (builtin.os.tag == .windows)
+        return unsupported("TCP_NODELAY invalid descriptor test requires POSIX");
 
     // std.posix.setsockopt treats EBADF as unreachable, so a vanished peer
     // could trap the accept path. The raw best-effort call must not.
@@ -947,7 +953,7 @@ test "tcp: set_nodelay tolerates an invalid descriptor" {
 }
 
 test "tcp: listener sets TCP_DEFER_ACCEPT" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("TCP_DEFER_ACCEPT requires Linux");
 
     const server = try tcp.init_server("127.0.0.1", 0, dummy_accept, null);
     defer tcp.close_socket(@import("xev").tcp_fd(server.listener));
@@ -966,14 +972,14 @@ test "tcp: listener sets TCP_DEFER_ACCEPT" {
 }
 
 test "tcp: request_quickack sets TCP_QUICKACK" {
-    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    if (builtin.os.tag != .linux) return unsupported("TCP_QUICKACK requires Linux");
 
     const fd = std.c.socket(
         std.posix.AF.INET,
         std.posix.SOCK.STREAM | std.posix.SOCK.CLOEXEC,
         0,
     );
-    if (fd < 0) return error.SkipZigTest;
+    if (fd < 0) return error.SocketFailed;
     defer _ = std.c.close(fd);
 
     tcp.request_quickack(fd);
@@ -992,7 +998,8 @@ test "tcp: request_quickack sets TCP_QUICKACK" {
 }
 
 test "core: kernel sendfile streams a regular file into a socket" {
-    if (!zero_copy.kernel_send_supported) return error.SkipZigTest;
+    if (!zero_copy.kernel_send_supported)
+        return unsupported("regular file streaming test requires kernel sendfile");
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1004,7 +1011,7 @@ test "core: kernel sendfile streams a regular file into a socket" {
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);
@@ -1027,7 +1034,8 @@ test "core: kernel sendfile streams a regular file into a socket" {
 }
 
 test "core: kernel sendfile defers instead of blocking a saturated socket" {
-    if (!zero_copy.kernel_send_supported) return error.SkipZigTest;
+    if (!zero_copy.kernel_send_supported)
+        return unsupported("saturated socket test requires kernel sendfile");
 
     var tmp = std.testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -1040,7 +1048,7 @@ test "core: kernel sendfile defers instead of blocking a saturated socket" {
 
     var pair: [2]std.posix.fd_t = undefined;
     if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0) {
-        return error.SkipZigTest;
+        return error.SocketPairFailed;
     }
     defer {
         _ = std.posix.system.close(pair[0]);

@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const builtin = @import("builtin");
 const support = @import("test_support");
 const response = support.http_response;
@@ -870,7 +871,8 @@ test "static sidecars: large selected encoding retains the legacy target scratch
 }
 
 test "static sidecars: Linux metadata preflight rejects a stable real FIFO" {
-    if (comptime builtin.os.tag != .linux) return error.SkipZigTest;
+    if (comptime builtin.os.tag != .linux)
+        return unsupported("sidecar FIFO preflight requires Linux mknodat");
     var fixture = Fixture{};
     try fixture.init(true);
     defer fixture.deinit();
@@ -892,7 +894,8 @@ test "static sidecars: Linux metadata preflight rejects a stable real FIFO" {
 }
 
 test "static sidecars: Linux source FIFO is rejected without a blocking open" {
-    if (comptime builtin.os.tag != .linux) return error.SkipZigTest;
+    if (comptime builtin.os.tag != .linux)
+        return unsupported("source FIFO preflight requires Linux mknodat");
     var fixture = Fixture{};
     try fixture.init(true);
     defer fixture.deinit();

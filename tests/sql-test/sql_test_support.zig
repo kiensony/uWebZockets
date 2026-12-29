@@ -1,4 +1,5 @@
 const std = @import("std");
+const unsupported = @import("../skip.zig").unsupported;
 const sql = @import("test_support").sql;
 
 const support = @import("test_support");
@@ -138,10 +139,7 @@ pub fn env(comptime name: []const u8) !?[]u8 {
 
 /// Required integration inputs skip with a named reason when unavailable.
 pub fn required_env(comptime name: []const u8) ![]u8 {
-    return (try env(name)) orelse {
-        std.log.warn("SQL integration skipped: {s} is unavailable", .{name});
-        return error.SkipZigTest;
-    };
+    return (try env(name)) orelse unsupported("SQL integration requires " ++ name);
 }
 
 /// Returns a sentinel-terminated environment value owned by the caller.
