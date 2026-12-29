@@ -1,0 +1,52 @@
+SB-04  2026-12-29 UTC  Locked Nix evaluation in a temporary store
+The local checkout included vendor/h1spec at its gitlink.
+for attr in packages.x86_64-linux.default checks.x86_64-linux.compile-tests checks.x86_64-linux.compile-tests-musl; do
+  echo "Checking $attr"
+  nix eval --no-update-lock-file --json "path:$PWD#$attr" --apply '
+    pkg: assert pkg.version == "3.0.0";
+      assert !(builtins.pathExists (pkg.src + "/vendor/h1spec"));
+      assert builtins.pathExists (pkg.src + "/vendor/sqlite/sqlite3.c");
+      assert builtins.pathExists (pkg.src + "/tests/h1spec/main.zig");
+      assert builtins.pathExists (pkg.src + "/docs/security/sbom.json");
+      { inherit (pkg) name system drvPath; source = pkg.src.outPath; }
+  '
+done
+
+nix (Nix) 2.34.3
+a314864a5d211c74e7efde3ec62bb7188c38a5b3
+Checking packages.x86_64-linux.default
+{"drvPath":"/nix/store/7vj4kwcsbiy91f15mf6kfdngmhqf9wdx-uwebzockets-3.0.0.drv","name":"uwebzockets-3.0.0","source":"/nix/store/lan7xv9z89vnr2xn4fis267ad2dysvjh-source","system":"x86_64-linux"}
+Checking checks.x86_64-linux.compile-tests
+{"drvPath":"/nix/store/gp1d7bx7m5lp0frdd01kv4jcj1d74gjg-uwebzockets-compile-tests-3.0.0.drv","name":"uwebzockets-compile-tests-3.0.0","source":"/nix/store/lan7xv9z89vnr2xn4fis267ad2dysvjh-source","system":"x86_64-linux"}
+Checking checks.x86_64-linux.compile-tests-musl
+{"drvPath":"/nix/store/h87xwzk0dwa456m4m8i92zgk0m6c0qyf-uwebzockets-compile-tests-3.0.0.drv","name":"uwebzockets-compile-tests-3.0.0","source":"/nix/store/lan7xv9z89vnr2xn4fis267ad2dysvjh-source","system":"x86_64-linux"}
+All locked package source filters and derivations evaluated.
+Nix source NAR hash
+sha256-suVkMyn0BEEU7npzOMKrnaxmE2a3mLYLl/JRppB3cYo=
+d2db6db92c07558a5df1760b6cd58da607d8f6e1519e45a87a525bdd0521922c  flake.nix
+718fbfa4f22e8f4fbaf7bc7cc72cda234ffed2bf0a2a73a1344b52863078fc2d  flake.lock
+9c674531015a7c3837d43c5ed40bfac4894d4ce65cef6361234c279384261ce5  build.zig.zon.nix
+1189 /tmp/uwz-v300/nix/files.tracked.sha256
+6315c5fefb3ab86d3c47d1149a696bccef4e41ec2fe13845f7b256faa45f31fb  /tmp/uwz-v300/nix/files.tracked.sha256
+Every tracked file other than the test gitlink matches the locked Nix source.
+
+$ nix derivation show --offline --recursive "$drvPath"
+Fixed-output inputs of the native package compared against nix hash path and sha256sum
+boringssl sha256-PKIXmxdr8DtYuz54vxxrSNy3qNYakFoGByoTTAHCB08=
+libdeflate sha256-QVF2XL8Qu3mTszKKtx+8BExkTGkpMANXjkAe3XXPUJQ=
+libxev sha256-taFF4AJarS1o+hRLgSNIXe19NSHL6Eqfd8uQTaJ9yyU=
+lshpack sha256-oXfrZYOnKD2fAL6sX/6kaSL3F7/Wz9G9k8zRS4HJfUU=
+lsqpack sha256-kbwtvlEmWBA+qUUwYhpZuh5rvNxBum30d6RQDbAF5AM=
+lsquic sha256-lCLPZ8DC3An5EeHRzLOeYyWb87Nqr6KAB8UNDzW7DMo=
+tachyon sha256-To4BfHkk+qg5EOBO6nFURbXNDsXgQ9Ctv0+J12R814c=
+zlib sha256-tKLefmGqB2HVUMILJ7Gqa0v9GH7fqv64d5S5kK1tcYU=
+zslay sha256-4sNFnz1rVkjHo0nYDxhSBdJOPtpoyzWZ/CbJHjIcK5U=
+zig-x86_64-linux-0.17.1.tar.xz 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+Nine locked sources match the recorded URLs, pins, SBOM and retained trees. The compiler archive matches the locked overlay.
+
+$ nix build --no-update-lock-file --dry-run --no-link "path:."
+these 12 derivations will be built:
+these 147 paths will be fetched (285.9 MiB download, 1.1 GiB unpacked):
+Isolated offline builder check with sandbox fallback disabled
+error: this system does not support the kernel namespaces that are required for sandboxing
+Full Nix build unavailable on this host. No sandbox settings were relaxed.

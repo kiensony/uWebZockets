@@ -1,0 +1,172 @@
+Clean checkout replays on 2026-12-29 UTC. Output excerpts.
+
+Commit 5a8104f5637a71832102e1725ba690e0d135a665
+Compiler 0.17.1
+$ zig build test --system /tmp/uwz-v300/checkout/zig-pkg --summary line -j4
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+$ env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 zig build test -Dsanitize=true -Doptimize=safe --system /tmp/uwz-v300/checkout/zig-pkg --summary line -j4
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+The candidate checkout stayed clean.
+
+Input manifest at this commit (git show <commit>:<path> piped into sha256sum)
+ef906beb5da019069cb632b8241b20602b4b277f1bc34490dab78d13a6c11517  -
+Zig package identity at this commit
+uWebZockets-3.0.0-SD3SPIW-0gBaJP5rt-g9UiCioTI77kkwNiTyID53IRII
+Offline build 1
+Build Summary: 20/20 steps succeeded
+Offline build 2
+Build Summary: 20/20 steps succeeded
+Clean candidate checkout, two fresh builds and recorded hashes agree.
+
+SB-14 default and maximum concurrent HTTP/2 streams
+$ zig build test-unit -Dh2-max-streams=8 -Dtest-filter="config: H2 session storage" --summary line -j4
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+$ zig build test-unit -Dh2-max-streams=128 -Dtest-filter="config: H2 session storage" --summary line -j4
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+$ zig build test-unit -Dh2-max-streams=7 --summary line -j4
+panic: -Dh2-max-streams must be between 8 and 128
+$ zig build test-unit -Dh2-max-streams=129 --summary line -j4
+panic: -Dh2-max-streams must be between 8 and 128
+
+Commit a314864a5d211c74e7efde3ec62bb7188c38a5b3
+$ sh scripts/check_release_version.sh 3.0.0
+$ sh scripts/check_docs.sh
+$ sh scripts/check_security_boundaries.sh
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py
+release metadata matches 3.0.0
+markdown documentation links resolve
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+Ran 10 tests in 0.957s
+OK
+$ sh scripts/check_dependency_forks.sh --offline (after initializing h1spec at its gitlink)
+libxev pin is a full fork commit and all four views agree
+lsquic pin is a full fork commit and all four views agree
+h1spec submodule is a full fork commit with no local patch
+Verified pinned sources and inputs in a clean checkout.
+
+Offline source selection exercise with an extra file in src/
+Original copy, revised copy, then a deliberate change to a temporary Git index
+The original offline copy included an untracked file beneath a package directory.
+manifest-package.sha256: OK
+The revised copy omitted the untracked fixture and verified all 305 files.
+manifest-package.sha256: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+Adding the same file to an isolated index failed the package checksum.
+
+Read-only fork verification in a clean checkout
+Tue Dec 29 03:33:37 UTC 2026
+a314864a5d211c74e7efde3ec62bb7188c38a5b3
+$ sh scripts/check_dependency_forks.sh --exact-mirrors
+libxev mirror matches upstream at 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic upstream advanced to db692e8581d4a63a534a80bf8834648b2c6ee57d; sync the mirror, review, and update scripts/dependency_mirrors.env
+Exact mirror gate exited 1. Checking h1spec separately.
+h1spec mirror matches upstream at f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+
+$ sh scripts/check_security_boundaries.sh (one independent mutation per invocation, then clean)
+missing class [exit 1] security boundaries: SB-08: missing Class
+missing target [exit 1] security boundaries: SB-08: missing Target
+missing owner [exit 1] security boundaries: SB-08: missing Owner
+missing required proof [exit 1] security boundaries: SB-08: missing Required proof
+missing status [exit 1] security boundaries: SB-08: missing Status
+missing review trigger [exit 1] security boundaries: SB-08: missing Review trigger
+duplicate ID [exit 1] security boundaries: register line 61: duplicate SB-08
+unknown ID [exit 1] security boundaries: register line 60: unknown ID SB-99
+Defer without date [exit 1] security boundaries: SB-31: review date required
+Defer without target [exit 1] security boundaries: SB-25: missing Target
+policy missing ID [exit 1] security boundaries: SECURITY.md: missing or malformed boundary link near 'This is an unclassified policy change.'
+missing proof section [exit 1] security boundaries: SB-08: missing proof section security/threat_model.md#nonexistent
+stale inventory [exit 1] stale docs/security/sbom.json, review inputs and run python3 scripts/security_inventory.py --write
+changed pin [exit 1] security inventory: build.zig.zon.txt differs from the JSON sources
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+The candidate checkout stayed clean.
+
+Revised Zig package of the candidate, including the updated SECURITY.md
+$ sh scripts/check_package_paths.sh -j3 --summary line
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build
+uWebZockets-3.0.0-SD3SPNC-0gC8hdb2qG-AhPBXV48FflwKUZw3hoCz6Usg.tar.gz
+$ git archive --format=tar --prefix=uWebZockets-3.0.0/ HEAD | gzip -n > verified-source.tar.gz
+53a17cb18c114a3468d900fdcd2a88c8e44c5fa163785306b6731d6e838dc677  verified-source.tar.gz
+Checked the SBOM, policy, notices, header and source-only archive paths.
+SHA-256 input manifest and sorted package file lists
+af0c0b56dfecbcaaa7cb7df7fae22fa51e695237331e667764e12b9448e1a346  docs/security/evidence/3.0.0/2026-12-27/inputs.sha256
+  305 manifest-package.sha256
+  305 received-package.sha256
+  610 total
+b3d5c1c7bd8eeaf882187ae2e415dcce622e674d01575d42b915d538caa49397  manifest-package.sha256
+b3d5c1c7bd8eeaf882187ae2e415dcce622e674d01575d42b915d538caa49397  received-package.sha256
+Every downstream file matches the source path set and the corresponding audit digest.
+
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build
+Consumer compiled from the prefixed Git archive with a fresh package cache.
+The downstream consumer received the verified policy without tests or h1spec.
+
+Git installation on a temporary read-only loopback remote
+The local bundle file route was unavailable with this Zig toolchain.
+$ zig fetch --save=uwebzockets ../uWebZockets.bundle
+error: unknown file type: '../uWebZockets.bundle'
+$ zig fetch --save git+http://127.0.0.1:40799/uWebZockets#a314864a5d211c74e7efde3ec62bb7188c38a5b3
+            .hash = "uWebZockets-3.0.0-SD3SPNC-0gC8hdb2qG-AhPBXV48FflwKUZw3hoCz6Usg",
+$ zig build check -Doptimize=safe --summary line -j3
+Build Summary: 18/18 steps succeeded
+The assertion that vendor/h1spec did not exist after fetch exited 1.
+The first fetch left an empty vendor/h1spec gitlink directory.
+The cached package archive has no test or h1spec entries.
+b3d5c1c7bd8eeaf882187ae2e415dcce622e674d01575d42b915d538caa49397  /tmp/uwz-v300/bundle-git-package.sha256
+The 305 Git consumer files match the manifest byte for byte.
+$ zig build --fetch
+A second offline project used the saved URL and cached package without the empty directory.
+
+In-memory gate edits, starting from the original input for each trial
+one blank cell: 512 rejected
+missing boundary: 64 rejected
+duplicated boundary: 64 rejected
+unknown boundary: 64 rejected
+absent proof file: 64 rejected
+unmapped policy block: 31 rejected
+799 invalid inputs rejected, original files accepted.
+
+Local debug and sanitizer runs on the updated package
+$ zig build test
+zig build test completed successfully.
+$ zig build test --summary line -j5 --build-id=0x3e431e57e0ba449f943b5e58815610df
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+$ env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 zig build test -Dsanitize=true -Doptimize=safe --summary line -j5 --build-id=0x3e431e57e0ba449f943b5e58815610df
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+
+Linux host cross-compilation
+$ zig build test-compile -Dtarget=aarch64-macos -Doptimize=safe --system "$PWD/zig-pkg" --summary all -j4
+Build Summary: 54/54 steps succeeded
+
+Isolated Nix evaluation with the fetch functions mapped to verified local source trees
+nix (Nix) 2.34.3
+uwebzockets 3.0.0
+uwebzockets-compile-tests 3.0.0
+uwebzockets-compile-tests 3.0.0
+All nine Nix inputs and three source predicates verified with local input substitution.
+Executing build.zig.zon.nix runCommand body with nine local verified paths
+All nine unpacked package directories match the offline build inputs.
+$ zig build test-compile -Dtarget=x86_64-linux-musl -Doptimize=safe --system "$out" --summary line -j5
+Build Summary: 54/54 steps succeeded
+The candidate checkout stayed clean.
+
+Additional safe cross-target checks with the local Nix package output
+a314864a5d211c74e7efde3ec62bb7188c38a5b3
+$ taskset -c 2-9 zig build test-compile -Dtarget=aarch64-linux-gnu -Doptimize=safe --system "$out" --summary line -j6
+Build Summary: 54/54 steps succeeded
+$ taskset -c 2-9 zig build test-compile -Dtarget=aarch64-linux-musl -Doptimize=safe --system "$out" --summary line -j6
+Build Summary: 54/54 steps succeeded
+$ taskset -c 2-9 zig build test-compile -Dtarget=x86_64-macos -Doptimize=safe --system "$out" --summary line -j6
+Build Summary: 54/54 steps succeeded
+The candidate checkout stayed clean.
+
+MinGW test graph in the default debug mode on the Linux host
+7e93c928db0f04417e2db8057cab5969fecdcf2d
+0.17.1
+$ taskset -c 14-19 zig build test-compile -Dtarget=x86_64-windows-gnu --summary line -j4
+Build Summary: 54/54 steps succeeded

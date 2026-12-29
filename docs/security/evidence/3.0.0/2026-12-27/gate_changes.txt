@@ -1,0 +1,46 @@
+SB-03  2026-12-29 UTC
+Before the heading and release map fixes
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py
+FAIL: unittest.case.FunctionTestCase (test_release_map)
+AssertionError: release_map accepted invalid input
+FAIL: unittest.case.FunctionTestCase (test_policy)
+AssertionError: validate_policy accepted invalid input
+FAILED (failures=2)
+
+After the fixes, clean checkout with an uninitialized test submodule
+$ git rev-parse HEAD
+7e93c928db0f04417e2db8057cab5969fecdcf2d
+$ sh scripts/check_security_boundaries.sh
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py
+Ran 10 tests in 0.947s
+
+OK
+
+Independent file edits in a disposable Git clone. For each edit run
+$ sh scripts/check_security_boundaries.sh
+Require exit 1 and a security boundary diagnostic, then restore the original file.
+First diagnostic per group and totals from the runner, followed by the clean result.
+one blank cell [exit 1] security boundaries: register line 48: unknown ID
+missing row [exit 1] security boundaries: register missing SB-01
+duplicated row [exit 1] security boundaries: register line 49: duplicate SB-01
+unknown ID [exit 1] security boundaries: register line 48: unknown ID SB-99
+absent proof file [exit 1] security boundaries: SB-01: unavailable proof security/missing.txt
+unmapped policy block [exit 1] security boundaries: SECURITY.md: missing or malformed boundary link near 'The [security boundary register](docs/security_boundaries.md'
+unknown heading ID [exit 1] security boundaries: SECURITY.md: unknown IDs SB-99
+compact duplicate map row [exit 1] security boundaries: invalid or duplicate release map row: |SB-07| Windows IOCP accept ownership and queued c
+compact unknown map ID [exit 1] security boundaries: invalid or duplicate release map row: |SB-99| Windows IOCP accept ownership and queued c
+one blank cell: 512 rejected
+missing row: 64 rejected
+duplicated row: 64 rejected
+unknown ID: 64 rejected
+absent proof file: 64 rejected
+unmapped policy block: 31 rejected
+unknown heading ID: 1 rejected
+compact duplicate map row: 1 rejected
+compact unknown map ID: 1 rejected
+All 802 invalid inputs rejected by sh scripts/check_security_boundaries.sh
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+Original files accepted and checkout clean.

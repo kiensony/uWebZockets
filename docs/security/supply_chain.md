@@ -80,15 +80,19 @@ target, optimization, feature flags, modules, C macros and source lists.
 
 ## Verification and refresh
 
-Run from a Git checkout with its index. The local checks need Python 3 and Git,
-and read the submodule ID without checking out h1spec. Consumers building the
-Zig package do not run these scripts.
+Run from a Git checkout with its index. The inventory and boundary checks use
+Python 3 and Git. They read the h1spec gitlink without checking out its files.
+Consumers building the Zig package do not run these scripts.
 
 ```sh
-sh scripts/check_dependency_forks.sh --offline
 python3 -B scripts/security_inventory.py --check
 sh scripts/check_security_boundaries.sh
 ```
+
+The separate `sh scripts/check_dependency_forks.sh --offline` check compares
+the checked-out h1spec HEAD with the gitlink. Initialize the test submodule
+at its recorded commit first, using the retained mirror for an offline audit.
+The flag skips remote lookups.
 
 Review changes to every dependency, its license and its dependency edges
 before regenerating with `python3 -B scripts/security_inventory.py --write`.

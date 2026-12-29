@@ -1,0 +1,67 @@
+Two fresh builds of the same source, using the original parallel recipe on Linux.
+Source a314864a5d211c74e7efde3ec62bb7188c38a5b3, Zig 0.17.1
+$ zig build lib -Doptimize=fast -Dtarget=x86_64-linux-gnu --system "$work/pkg" --prefix "$work/out" --summary line -j6
+Offline build 1
+Build Summary: 20/20 steps succeeded
+8bef5235617ee28ab30f5a0551a176e6e9046861a32e5a07322573d98f1ef4bb  lib/libcrypto.a
+51fbe3b590ba877a8fed6745e30ae5bef2f573c8b757f9dd0cb63af7dcf8c686  lib/libdeflate.a
+1e6715d3fcafc258642c651072287a5835c8dea52811370b52cbd775413995b7  lib/liblsquic.a
+8f33cf63166fb3b77767978cbdf2c5deeaa988e91687782486af95e9a04775c5  lib/libssl.a
+daa7fc0b0c8a52722b6187597592fd282702f626d4c95141ec6c3f4184323f50  lib/libuWebZockets.a
+12d05d2a03d58b407488c39268ec35b3020660bd4a6664d6a2c7d4b5599ad4a9  lib/libz.a
+Offline build 2
+Build Summary: 20/20 steps succeeded
+8bef5235617ee28ab30f5a0551a176e6e9046861a32e5a07322573d98f1ef4bb  lib/libcrypto.a
+51fbe3b590ba877a8fed6745e30ae5bef2f573c8b757f9dd0cb63af7dcf8c686  lib/libdeflate.a
+1e6715d3fcafc258642c651072287a5835c8dea52811370b52cbd775413995b7  lib/liblsquic.a
+8f33cf63166fb3b77767978cbdf2c5deeaa988e91687782486af95e9a04775c5  lib/libssl.a
+dca545ed1d8b2ce3c15ffdb1e592866ad9a192205030152211d76fef63f58c75  lib/libuWebZockets.a
+12d05d2a03d58b407488c39268ec35b3020660bd4a6664d6a2c7d4b5599ad4a9  lib/libz.a
+/tmp/uwz-3.0.0/hashes-1 /tmp/uwz-3.0.0/hashes-2 differ: byte 328, line 5
+
+$ zig ar t "$work/out-1/lib/libuWebZockets.a"
+/tmp/uwz-3.0.0/cache/o/7ea31c0169d05d0c1a30f77ac3f5b4a0/lsquic_shim.o
+/tmp/uwz-3.0.0/cache/o/7b36f343ce33a8b2709fc7ab3d213487/uWebZockets_zcu.o
+$ zig ar t "$work/out-2/lib/libuWebZockets.a"
+/tmp/uwz-3.0.0/cache/o/7ea31c0169d05d0c1a30f77ac3f5b4a0/lsquic_shim.o
+/tmp/uwz-3.0.0/cache/o/11a69e8f5f2539b741491b4cdaea815b/uWebZockets_zcu.o
+
+cmp -l on the two archives, one-based offsets
+byte delta count 30 range 1217 1248
+$ sha256sum cache-*/o/*/uWebZockets_zcu.o cache-*/o/*/lsquic_shim.o
+3c38ef83306910cf0c3b804ced0d2ed63ef632232fa6e4555b790862c00a1947  cache-1/o/7b36f343ce33a8b2709fc7ab3d213487/uWebZockets_zcu.o
+3c38ef83306910cf0c3b804ced0d2ed63ef632232fa6e4555b790862c00a1947  cache-2/o/11a69e8f5f2539b741491b4cdaea815b/uWebZockets_zcu.o
+60d2871e08f5634e2288240ab7162a67d2935773887c70abf807ca7d4093a51e  cache-1/o/7ea31c0169d05d0c1a30f77ac3f5b4a0/lsquic_shim.o
+60d2871e08f5634e2288240ab7162a67d2935773887c70abf807ca7d4093a51e  cache-2/o/7ea31c0169d05d0c1a30f77ac3f5b4a0/lsquic_shim.o
+Both pairs of object files and all six concatenated member streams compare equal.
+
+Zig cache input paths, flags and digests, with zero-based half-open ranges.
+Only the order differed. The 150 input records from src/c.h through limits.h moved as a block.
+pass 1 and 2, file count 979 979 same file records True
+equal 0 363 0 363
+delete 363 513 363 363
+/tmp/uwz-3.0.0/source/src/c.h libc/include/generic-glibc/limits.h
+equal 513 979 363 829
+insert 979 979 829 979
+/tmp/uwz-3.0.0/source/src/c.h libc/include/generic-glibc/limits.h
+
+First single-worker control compared with the first parallel run
+$ taskset -c 0 zig build lib -Doptimize=fast -Dtarget=x86_64-linux-gnu --system "$work/pkg" --prefix "$work/out" --summary line -j1
+Control 3 at 5a8104f5637a71832102e1725ba690e0d135a665
+9c5ccf49e23c61f4f8fb03f926e231ed2dff3b120df93cfb019e32b58949cf23  SECURITY.md
+Compiling with one available CPU and one build job
+Build Summary: 20/20 steps succeeded
+/tmp/uwz-3.0.0/cache-1/o/7b36f343ce33a8b2709fc7ab3d213487/uWebZockets_zcu.o /tmp/uwz-3.0.0/cache-3/o/ec57446ff33fbec7c2e4e899f24a7cb8/uWebZockets_zcu.o differ: byte 6915769, line 20718
+ELF section content comparison, followed by sorted nm --extern-only --defined-only --format=posix output hashes
+Compared 36 named sections in parallel and single-worker uWebZockets_zcu.o
+.strtab 103027 103027 differences 17465
+b'__anon_34999' b'__anon_56999'
+b'__anon_43899' b'__anon_56699'
+b'__anon_59499' b'__anon_14699'
+.symtab 69240 69240 differences 2618
+External symbols, addresses and sizes matched.
+  40 /tmp/uwz-v300/control-1-symbols
+  40 /tmp/uwz-v300/control-3-symbols
+  80 total
+51c9761cdf2d60311b2da4600eb7a47d26225dd72ad38c303bcc9f04f4929c5a  /tmp/uwz-v300/control-1-symbols
+51c9761cdf2d60311b2da4600eb7a47d26225dd72ad38c303bcc9f04f4929c5a  /tmp/uwz-v300/control-3-symbols

@@ -1,0 +1,67 @@
+SB-04  2026-12-29 UTC  Local commands from the evaluated Linux build phases
+Zig 0.17.1, taskset -c 4-11, writable copy of the verified source, no Nix stdenv hooks
+a314864a5d211c74e7efde3ec62bb7188c38a5b3
+Locked 3.0.0 sources and all nine dependency trees verified.
+Zig build commands for packages.x86_64-linux.default, local dependency path, summary enabled
+export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache"
+zig build lib \
+  -Doptimize=fast \
+  -Dtarget=x86_64-linux-gnu \
+  --system /tmp/uwz-v300/nix/unpacked --summary line \
+  --prefix "$out"
+
+Build Summary: 21/21 steps succeeded
+Built packages.x86_64-linux.default via the isolated command check
+Zig build commands for checks.x86_64-linux.compile-tests, local dependency path, summary enabled
+export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache"
+zig build test-compile \
+  -Doptimize=safe \
+  -Dtarget=x86_64-linux-gnu \
+  --system /tmp/uwz-v300/nix/unpacked --summary line \
+  --prefix "$out"
+
+Build Summary: 54/54 steps succeeded
+Built checks.x86_64-linux.compile-tests via the isolated command check
+Zig build commands for checks.x86_64-linux.compile-tests-musl, local dependency path, summary enabled
+export ZIG_GLOBAL_CACHE_DIR="$TMPDIR/zig-cache"
+zig build test-compile \
+  -Doptimize=safe \
+  -Dtarget=x86_64-linux-musl \
+  --system /tmp/uwz-v300/nix/unpacked --summary line \
+  --prefix "$out"
+
+Build Summary: 54/54 steps succeeded
+Built checks.x86_64-linux.compile-tests-musl via the isolated command check
+859e0fc1032181e6db285c2e3e165a0bf9ef12272e129c7f1d68c7c797a35ef4  lib/libcrypto.a
+5ebe386f1733939b172bf4e7747cb4ea7ea240bff933367b5646f4a382b5458e  lib/libdeflate.a
+67285898928944db63b87d651e77282da50a97e077b0f79fd915d553f273531a  lib/liblsquic.a
+70e4112df99e8e0051b4a7b7f9d56fb7389f294c43c0453304cd2cde8f655fd7  lib/libssl.a
+ec89739fbe2d9c52876b9a58ff14dc0680d88ba08681a63f4b11a73cb47ae0b0  lib/libuWebZockets.a
+077c6b6fed07cc425558e51996cc5d19d3f3802373d74e01543fd921337290c3  lib/libz.a
+All three Zig commands succeeded on the evaluated Nix source with the local compiler.
+
+Member counts and SHA-256 of zig ar p output per archive
+libcrypto.a 369 25b818574eb121efd06caf669521ba40b1c8ffcb16cdb9e17f3c2bef0eb9dc76
+libdeflate.a 11 ac2a899fc67e66a261e0b2101201ae2133164bb4ddfd2324a958ce3ebf4e82ff
+liblsquic.a 86 62913c615e7a14d625296d1700965f2982c7952f986be75affc8be81176566c9
+libssl.a 38 9a5ad8fe662500f3db040b2bf99d8ae83f26a68fef28398149a9509e256eb99b
+libuWebZockets.a 2 901bad08026d23a94b29eea369c77cc5ceacf918ab8066c809c75d79197e31eb
+libz.a 11 dfe4ba1d2745bb7d14d238a353460983acefad6bdc1077c04bf8bcbe6d17d867
+Comparison against the second parallel build in cache_order.txt
+object_streams.txt /tmp/uwz-v300/nix/member-counts differ: byte 17, line 1
+ELF64 little-endian object comparison by section name and occurrence.
+Compare type, flags, size, alignment and content. Executable and allocated refer to SHF_EXECINSTR and SHF_ALLOC.
+For differing non-debug relocation entries, check offsets and types, then account for the change in string offsets.
+libcrypto.a members 369 identical 99 executable differences 0/4717 allocated differences 140/5924 non-debug relocation differences 28/4258
+libdeflate.a members 11 identical 1 executable differences 0/62 allocated differences 0/109 non-debug relocation differences 0/63
+liblsquic.a members 86 identical 0 executable differences 0/1668 allocated differences 0/2204 non-debug relocation differences 0/1419
+libssl.a members 38 identical 0 executable differences 0/1451 allocated differences 36/1704 non-debug relocation differences 12/1176
+libuWebZockets.a members 2 identical 1 executable differences 0/3 allocated differences 0/14 non-debug relocation differences 0/6
+libz.a members 11 identical 0 executable differences 0/99 allocated differences 0/148 non-debug relocation differences 0/76
+517 ordered member names matched and all source objects verified against the archive streams.
+Different allocated section contents limited to .rodata.str1.1, all 176 comparisons matched after accounting for the dependency path prefix.
+Prefixes /tmp/uwz-3.0.0/pkg/ /tmp/uwz-v300/nix/unpacked/
+Changed non-debug relocation addends 2240 all agreed with the changed string table offsets.
+Example
+/tmp/uwz-3.0.0/pkg/N-V-__8AAA5Ieg5843crc8uXWdNhmmfStwJqA-9TknJSx3_n/crypto/asn1/a_bitstr.cc
+/tmp/uwz-v300/nix/unpacked/N-V-__8AAA5Ieg5843crc8uXWdNhmmfStwJqA-9TknJSx3_n/crypto/asn1/a_bitstr.cc
