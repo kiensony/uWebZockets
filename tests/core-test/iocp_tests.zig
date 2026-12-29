@@ -55,6 +55,64 @@ test "iocp-retire: queued accept without a peer" {
     try std.testing.expect(server.accept_cancel_completion.state() == .dead);
 }
 
+fn connect_peer(port: u16) !xev.TCP {
+    const address = sockaddr.in{
+        .port = std.mem.nativeToBig(u16, port),
+        .addr = std.mem.nativeToBig(u32, 0x7f000001),
+    };
+    const socket = try xev.TCP.init(try std.Io.net.IpAddress.parse("127.0.0.1", port));
+    const fd = xev.tcp_fd(socket);
+    errdefer tcp.close_socket(fd);
+    if (connect(@intFromPtr(fd), @ptrCast(&address), @sizeOf(sockaddr.in)) != 0) return error.ConnectFailed;
+    return socket;
+}
+
+const AcceptedPair = struct {
+    handles: [2]xev.SocketFd = undefined,
+    count: usize = 0,
+};
+
+fn retain_accepted(socket: xev.TCP, context: ?*anyopaque) void {
+    const pair: *AcceptedPair = @ptrCast(@alignCast(context.?));
+    std.debug.assert(pair.count < pair.handles.len);
+    pair.handles[pair.count] = xev.tcp_fd(socket);
+    pair.count += 1;
+}
+
+fn await_pair(event_loop: *loop.Loop, pair: *const AcceptedPair) !void {
+    for (0..1024) |_| {
+        try event_loop.xev_loop.run(.no_wait);
+        if (pair.count == pair.handles.len) return;
+        try std.Io.sleep(std.testing.io, .fromMilliseconds(1), .awake);
+    }
+    return error.AcceptTimeout;
+}
+
+test "iocp-retire: rearm accepts a second peer while the first socket stays live" {
+    var event_loop = try loop.init();
+    defer loop.deinit(&event_loop);
+    // XEV-001 must transfer the first socket before reusing the completion.
+    var pair = AcceptedPair{};
+    defer for (pair.handles[0..pair.count]) |fd| tcp.close_socket(fd);
+    var server = try tcp.init_server("127.0.0.1", 0, retain_accepted, &pair);
+    defer tcp.deinit_server(&server);
+    errdefer if (!server.closing) tcp.close_socket(xev.tcp_fd(server.listener));
+    const port = try tcp.listener_port(&server);
+    const first = try connect_peer(port);
+    defer tcp.close_socket(xev.tcp_fd(first));
+    const second = try connect_peer(port);
+    defer tcp.close_socket(xev.tcp_fd(second));
+
+    tcp.accept_start(&server, &event_loop);
+    const received = await_pair(&event_loop, &pair);
+    tcp.close_server(&server, &event_loop);
+    try loop.run(&event_loop);
+    try received;
+    try std.testing.expect(server.is_drained());
+    try std.testing.expect(pair.handles[0] != pair.handles[1]);
+    for (pair.handles) |fd| try std.testing.expect(try socket_open(fd));
+}
+
 const SlotPool = support.pool.freelist_pool(tcp.TcpConnection, 1);
 
 /// Record ownership at the exact point where the pool may reuse the slot.
@@ -104,16 +162,8 @@ fn check_connection(operation: CloseCase) !void {
 
     // The listener backlog keeps the peer silent without a second watcher.
     const port = try tcp.listener_port(&server);
-    const address = sockaddr.in{
-        .port = std.mem.nativeToBig(u16, port),
-        .addr = std.mem.nativeToBig(u32, 0x7f000001),
-    };
-    const socket = try xev.TCP.init(try std.Io.net.IpAddress.parse("127.0.0.1", port));
+    const socket = try connect_peer(port);
     const fd = xev.tcp_fd(socket);
-    if (connect(@intFromPtr(fd), @ptrCast(&address), @sizeOf(sockaddr.in)) != 0) {
-        tcp.close_socket(fd);
-        return error.ConnectFailed;
-    }
     var buffer = [_]u8{'x'};
     conn.* = .{
         .socket = socket,
@@ -208,14 +258,9 @@ test "iocp-retire: closing inside accept disarms the listener and EOF releases o
     var transferred = false;
     errdefer if (!transferred) tcp.close_socket(xev.tcp_fd(server.listener));
     const port = try tcp.listener_port(&server);
-    const address = sockaddr.in{
-        .port = std.mem.nativeToBig(u16, port),
-        .addr = std.mem.nativeToBig(u32, 0x7f000001),
-    };
-    const socket = try xev.TCP.init(try std.Io.net.IpAddress.parse("127.0.0.1", port));
+    const socket = try connect_peer(port);
     const fd = xev.tcp_fd(socket);
     defer tcp.close_socket(fd);
-    if (connect(@intFromPtr(fd), @ptrCast(&address), @sizeOf(sockaddr.in)) != 0) return error.ConnectFailed;
     if (shutdown(@intFromPtr(fd), 1) != 0) return error.ShutdownFailed;
     tcp.accept_start(&server, &event_loop);
     transferred = true;
@@ -270,14 +315,9 @@ fn check_inline_close(operation: Operation) !void {
     const listener = xev.tcp_fd(server.listener);
     defer tcp.close_socket(listener);
     const port = try tcp.listener_port(&server);
-    const address = sockaddr.in{
-        .port = std.mem.nativeToBig(u16, port),
-        .addr = std.mem.nativeToBig(u32, 0x7f000001),
-    };
-    const client = try xev.TCP.init(try std.Io.net.IpAddress.parse("127.0.0.1", port));
+    const client = try connect_peer(port);
     const peer = xev.tcp_fd(client);
     defer tcp.close_socket(peer);
-    if (connect(@intFromPtr(peer), @ptrCast(&address), @sizeOf(sockaddr.in)) != 0) return error.ConnectFailed;
 
     // A synchronous accept isolates the data callbacks from listener shutdown.
     const accepted = accept(@intFromPtr(listener), null, null);
