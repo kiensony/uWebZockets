@@ -49,8 +49,9 @@ offered.
 ### Network protocols
 
 The live TCP surface includes HTTP/1.1, HTTPS and bounded HTTP/2. HTTP/2
-accepts plaintext prior knowledge or TLS ALPN and caps each connection at
-eight streams.
+accepts plaintext prior knowledge or TLS ALPN. The default is eight concurrent
+streams per connection. Native builds can set `-Dh2-max-streams` from 8
+through 128.
 [SB-12](docs/security_boundaries.md#sb-12) [SB-13](docs/security_boundaries.md#sb-13) [SB-14](docs/security_boundaries.md#sb-14) [SB-28](docs/security_boundaries.md#sb-28)
 
 The live WebSocket surface includes RFC 6455 framing, RFC 7692 per-message
