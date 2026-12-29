@@ -61,6 +61,8 @@ sh scripts/check_protocol_imports.sh
 sh scripts/check_dependency_forks.sh
 sh scripts/check_release_version.sh
 sh scripts/check_docs.sh
+sh scripts/check_security_boundaries.sh
+/usr/bin/python3 -B scripts/test_security_boundaries.py
 ```
 
 Lint also installs Nix and verifies that the native package and both Linux
@@ -79,6 +81,13 @@ top-level documents and the `docs/`, `benchmarks/`, `examples/`, and `oss-fuzz/`
 trees against the checkout, ignoring external URLs, anchor-only targets, and
 fenced code blocks. Narrative guides live in the GitHub wiki; decision records
 and the dependency-fork policy remain repository files.
+
+Lint and Publish run the [security boundary register](docs/security_boundaries.md)
+check offline. It verifies policy references, owners, classification, targets,
+proof files, review conditions and the [SBOM](docs/security/sbom.json).
+Lint also exercises invalid edits. The checks use Python 3 for repository
+verification only. The native Windows job gives the `iocp-retire` subset a
+fresh build ID per attempt and requires at least nine passes with no skips.
 
 ## Unit and build verification
 
@@ -646,6 +655,13 @@ Existing releases need no retagging. Downstream verification tags skip this job.
 ## Release checklist
 
 - Update all release surfaces and run `sh scripts/check_release_version.sh`.
+- Regenerate the [source SBOM](docs/security/supply_chain.md) with
+  `python3 -B scripts/security_inventory.py --write` after updating the
+  version or pins. Check the diff against the notices and retained hashes.
+- Run `sh scripts/check_security_boundaries.sh` on the candidate. Review
+  each changed boundary, the [dated evidence](docs/security_boundaries.md#evidence-contract)
+  and the [security section](docs/security/disclosure.md#release-note-template).
+  Confirm native results match the candidate revision before closing a platform claim.
 - Run formatting, convention, and documentation link checks.
 - Run Debug tests and safe/fast build checks.
 - Run the [module matrix](#module-matrix) and each feature gate. Confirm

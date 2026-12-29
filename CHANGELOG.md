@@ -7,6 +7,14 @@ uses Semantic Versioning.
 
 ### Security
 
+- The [security register](docs/security_boundaries.md) links policy claims
+  to owners, tests, decisions and outstanding evidence. Lint and tag
+  verification reject incomplete records.
+- Review the [trust boundaries](docs/security/threat_model.md),
+  [dependency inventory](docs/security/supply_chain.md) and
+  [private disclosure policy](SECURITY.md#reporting-a-vulnerability)
+  before deployment. The [baseline audit](docs/security/evidence/3.0.0/2026-12-27/README.md)
+  distinguishes local verification from release requirements.
 - The version changes to 3.0.0. Protocol behavior, public API signatures,
   deployment limits, dependency pins and platform support remain unchanged.
 

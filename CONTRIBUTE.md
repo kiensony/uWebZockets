@@ -6,7 +6,10 @@ protocol correctness, and a shallow data-oriented design.
 Read [CODEBASE.md](CODEBASE.md), [CODING_CONVENTION.md](CODING_CONVENTION.md),
 and [CI_CD_PIPELINE.md](CI_CD_PIPELINE.md) before changing the transport or
 protocol paths. Report security defects privately as described in
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). When a change affects a security claim, update
+the [security boundary register](docs/security_boundaries.md) in the same
+change. Include its ID, the observable contract, before and after test
+results, and any decision or restoration condition in the review.
 
 ## Development environment
 
@@ -130,6 +133,7 @@ zig fmt --check build.zig src examples tests fuzz
 sh scripts/check_conventions.sh
 sh scripts/check_dependency_forks.sh
 sh scripts/check_release_version.sh
+sh scripts/check_security_boundaries.sh
 sh scripts/check_package_paths.sh
 zig build test --summary all
 zig build test -Dsanitize=true -Doptimize=safe --summary all
@@ -291,7 +295,11 @@ the matching `builds/` module if upstream added or removed a translation unit.
    against the retained archive. Keep `vendor/h1spec` test-only. Check
    that tag archives, filtered Zig packages and Nix derivation sources
    exclude its files. Never distribute a recursive checkout.
-4. Pass local formatting, convention, test, and build checks.
+4. Pass local formatting, convention, test, and build checks. Run
+   `sh scripts/check_security_boundaries.sh` and review the
+   [evidence manifest](docs/security_boundaries.md#evidence-contract)
+   for this revision. Follow the [disclosure rules](docs/security/disclosure.md)
+   for coordinated fixes.
 5. Pass ASan/UBSan/leak, MemorySanitizer, Smith fuzz, OSS-Fuzz object/smoke,
    Autobahn, h1spec, and HTTP/3 cross-implementation checks on the release
    commit.

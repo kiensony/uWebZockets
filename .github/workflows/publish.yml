@@ -137,6 +137,9 @@ jobs:
           nix develop "path:." -c sh scripts/check_conventions.sh
           nix develop "path:." -c sh scripts/check_docs.sh
 
+      - name: Verify security boundaries on the tagged source
+        run: sh scripts/check_security_boundaries.sh
+
       - name: Check dependency fork provenance
         run: nix develop "path:." -c sh scripts/check_dependency_forks.sh --exact-mirrors
 

@@ -701,4 +701,5 @@ source commit.
 
 µWebZockets is licensed under the MIT License. Third-party attributions are in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Security reports must follow
-[SECURITY.md](SECURITY.md).
+[SECURITY.md](SECURITY.md). The [security boundary register](docs/security_boundaries.md)
+lists owners, supporting evidence and open verification work.

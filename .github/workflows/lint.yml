@@ -68,6 +68,11 @@ jobs:
       - name: Check documentation links
         run: sh scripts/check_docs.sh
 
+      - name: Verify security boundaries and exercise the gate
+        run: |
+          sh scripts/check_security_boundaries.sh
+          /usr/bin/python3 -B scripts/test_security_boundaries.py
+
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
         with:

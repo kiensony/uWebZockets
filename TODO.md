@@ -2937,12 +2937,11 @@ outbound client; transport and event-loop lifecycle; router and async-token
 ownership; the C ABI; platform support claims; supply-chain provenance; and
 the disclosure process.
 
-**Status (2026-11-07):** planning. The v3.x track starts after the v2.9.0
-work, after the module releases that the maintainer chooses to land first, or
-after the relevant v2.1 and v2.9 carry-overs are closed. It does not assume that
-an earlier release gate passed; v3.0.0 audits the inherited state first. The
-module track in section 17 is not exempt: every shipped module joins the
-register through SB-55 through SB-64 before it is called production-ready.
+**Status (2026-12-29)** The v3.0.0 baseline is under review. The
+[register](docs/security_boundaries.md) tracks the v2.1 and v2.9 carry-overs
+and the shipped modules in section 17. The
+[audit](docs/security/evidence/3.0.0/2026-12-27/README.md) records which
+checks ran on this revision and which need further evidence.
 
 **Binding sources:** `SECURITY.md` defines the boundary. [roadmap](https://github.com/farbenbuilds/uWebZockets/wiki/roadmap)
 records current status. `docs/adr/` records accepted decisions. `AGENTS.md`,
@@ -3006,9 +3005,11 @@ must be assigned and labeled.
 
 ### 16.2 Boundary register and release map
 
-The register is the v3.x source of truth. `Class` is the intended closure
-method; `Target` is the first release allowed to mark the boundary Closed.
-Owners use the repository specialist names.
+The [register](docs/security_boundaries.md) records status, proof links and
+review triggers. Keep the class, target and owner in this release map aligned
+with it. `Class` is the intended closure method. `Target` is the first release
+eligible for closure. SB-59 and SB-60 shipped in v2.7.0 and remain subject
+to review. Their class describes the remaining assurance work.
 
 | ID | Boundary | Class | Target | Owner | Required proof |
 | :--- | :--- | :--- | :---: | :--- | :--- |
@@ -3070,8 +3071,8 @@ Owners use the repository specialist names.
 | SB-56 | `uz.s3`: SigV4 canonicalization, SSRF, redirects, credential redaction | Fix | v3.7.0 | crypto_tls, http_protocol | [Signing](tests/s3-test/signing_tests.zig), [endpoint policy](tests/s3-test/endpoint_tests.zig), [live MinIO and log checks](scripts/test_minio.sh) |
 | SB-57 | `uz.jobs`: leases, idempotency, at-least-once delivery, payload bounds, shutdown | Fix | v3.6.0 | dx_router, verification | [Lease recovery](tests/jobs-test/postgres_worker_tests.zig), [SQLite](tests/jobs-test/sqlite_tests.zig), [rollback on duplicate](examples/jobs_postgres_transaction.zig) |
 | SB-58 | `uz.memory_cache`: secrecy, TTL, eviction, capacity, per-worker isolation | Fix | v3.6.0 | dx_router, verification | [Storage lifetime](tests/cache-test/memory_tests.zig), [allocation](tests/cache-test/allocation_tests.zig), [scoped replay](examples/cache_idempotency.zig) |
-| SB-59 | `uz.sessions`: AEAD, key rotation, fixation, replay, CSRF | Implemented | v2.7.0 | crypto_tls, dx_router | [Sealed-cookie cases](tests/app-test/sessions_tests.zig), [shared revocation](tests/sql-test/session_postgres_tests.zig) |
-| SB-60 | `uz.jwt`: algorithm confusion, JWKS trust, claim validation, key zeroization | Implemented | v2.7.0 | crypto_tls, verification | [Signature and claim vectors](tests/app-test/jwt_tests.zig), [TLS issuer rotation and expiry](tests/transport-test/client_tests.zig) |
+| SB-59 | `uz.sessions`: AEAD, key rotation, fixation, replay, CSRF | Harden | v2.7.0 | crypto_tls, dx_router | [Sealed-cookie cases](tests/app-test/sessions_tests.zig), [shared revocation](tests/sql-test/session_postgres_tests.zig) |
+| SB-60 | `uz.jwt`: algorithm confusion, JWKS trust, claim validation, key zeroization | Harden | v2.7.0 | crypto_tls, verification | [Signature and claim vectors](tests/app-test/jwt_tests.zig), [TLS issuer rotation and expiry](tests/transport-test/client_tests.zig) |
 | SB-61 | `uz.proto`: recursion, length, unknown-field, and allocation bounds | Fix | v3.2.0 | http_protocol, verification | [Codec limits and wire vectors](tests/protocol-test/proto_tests.zig), [gRPC framing](tests/protocol-test/grpc_tests.zig) |
 | SB-62 | `uz.metrics`: cardinality, label injection, secret leakage | Fix | v3.8.0 | verification, dx_router | [Registry bounds](tests/observability-test/metrics_tests.zig), [live labels and dashboard redaction](scripts/check_observability.py) |
 | SB-63 | `uz.trace`: redaction, sampling, export blocking, queue bounds | Fix | v3.8.0 | verification, transport_io | [Span lifecycle](tests/observability-test/trace_tests.zig), [OTLP receiver and shutdown](tests/observability-test/otlp_tests.zig) |
@@ -3186,6 +3187,12 @@ SBOM and supply-chain manifest archived, disclosure tabletop report.
 
 **Exit criteria:** every `SECURITY.md` claim has an SB ID and an owner; no
 unclassified boundary remains; the release gate fails on an incomplete row.
+
+The [candidate audit](docs/security/evidence/3.0.0/2026-12-27/README.md)
+records local verification. The [checklist](#v300-checklist-security-boundary-baseline)
+tracks the baseline deliverables. Review and closure status remain in the
+[register](docs/security_boundaries.md). Native Windows results, independent
+reviews and reconciliation of the lsquic mirror remain outstanding.
 
 ### 16.5 v3.1.0: Event Loop, Completion, and Windows Boundary Closure
 
@@ -7538,17 +7545,17 @@ migrated Autobahn verification while preserving the 517-case baseline.
 
 ### v3.0.0 checklist (Security Boundary Baseline)
 
-- [ ] SB-01: every `SECURITY.md` claim has a boundary ID, owner, class, target,
+- [x] SB-01: every `SECURITY.md` claim has a boundary ID, owner, class, target,
       and proof link.
-- [ ] SB-02: threat model covers network, TLS, HTTP, WebSocket, QUIC, router,
+- [x] SB-02: threat model covers network, TLS, HTTP, WebSocket, QUIC, router,
       C ABI, and admin boundaries.
-- [ ] SB-03: `scripts/check_security_boundaries.sh` fails on incomplete rows
+- [x] SB-03: `scripts/check_security_boundaries.sh` fails on incomplete rows
       and runs in lint and release gates.
-- [ ] SB-04: dependency inventory, licenses, SBOM, fork provenance, and
+- [x] SB-04: dependency inventory, licenses, SBOM, fork provenance, and
       offline archive are recorded.
-- [ ] SB-05: private disclosure, CVE, advisory, embargo, credit, and backport
+- [x] SB-05: private disclosure, CVE, advisory, embargo, credit, and backport
       process is documented and tabletop-tested.
-- [ ] Inherited v2.x closures are audited; unsupported claims are reopened.
+- [x] Inherited v2.x closures are audited; unsupported claims are reopened.
 
 ### v3.1.0 checklist (Event Loop and Platform)
 

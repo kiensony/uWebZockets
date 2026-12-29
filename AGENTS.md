@@ -24,6 +24,10 @@ records and normative policy stay in `docs/` so offline checkouts and
 repository gates retain the contract. Link to wiki pages by absolute URL; link
 to ADRs and `docs/dependency_forks.md` by repository path.
 
+Keep security claims in sync with the [security boundary register](docs/security_boundaries.md).
+For each changed claim, update its owner, proof and review trigger. A missing
+result stays open. Record accepted limits with the deciding ADR and review date.
+
 ## Code Hygiene (Anti-Slop)
 
 `CODING_CONVENTION.md` section 7 is the canonical contract. Agents must apply
@@ -60,6 +64,7 @@ Before declaring work complete run:
 zig fmt src builds examples tests fuzz
 sh scripts/check_conventions.sh
 sh scripts/check_release_version.sh
+sh scripts/check_security_boundaries.sh
 zig build test
 ```
 
