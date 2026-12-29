@@ -1,0 +1,21 @@
+Two identical builds in /tmp/uwz-v300/replay
+ed692224245f89909db907b83062408ae523c80a2337e9cae16060d6c5519a56  lib/libcrypto.a
+f1e6f0b045fa9b48cfd1c65b738d77ce17df25d73bdcdcbb9875948a43b8600c  lib/libdeflate.a
+46ddb4153432ae72cb190dfeb9ed8f23b35709bdf7b80779a6df1dacf28ba1c5  lib/liblsquic.a
+5d8caa56920891c541c994d897270fb6cba027d83a72cb85e4f02b6887137c6b  lib/libssl.a
+7480e805ede0f52473ec3f018905539426dab4021c1b8441c1cf23703cdabc73  lib/libuWebZockets.a
+14373630fd6d4ab1ef8da9c2039411f8d52eb17c73ab07e7735d8533dcb0ba74  lib/libz.a
+First libcrypto archive member path
+/tmp/uwz-v300/replay/cache/o/f19028a5ae7b05b714cf97962b75cfc0/aes.o/
+
+Two identical builds in /tmp/uwz-v300/documented/tmp.0P9XnuhDoc
+7fa1eeff4fc9d1a49f038e119bb8a58ab93daf81730ccea4eea92d8766354183  lib/libcrypto.a
+3f8b8184c554b64a66cc542c981032a52b7800f5c306f480184b84240686c5b5  lib/libdeflate.a
+a06855ebc207128e8f2a04150541fd5e9ce5a282fbbd99ab48b02d1bb7dd71da  lib/liblsquic.a
+11f40774fe67ce5c22ca3a6d0218a3dff04ad5b764d23237941d057cf512952d  lib/libssl.a
+2dddfa0f79ca1e873774a318ce5198f1928c697e9e8400c87ca636186bad3081  lib/libuWebZockets.a
+59068a51e423689a716e50e8b39b51294a705dab7c606c3370334e57109b91e7  lib/libz.a
+First libcrypto archive member path
+/tmp/uwz-v300/documented/tmp.0P9XnuhDoc/cache/o/d445abeec2e787411768e6f7ec2a6ea0/aes.o/
+
+Different cache roots changed all six archive digests.

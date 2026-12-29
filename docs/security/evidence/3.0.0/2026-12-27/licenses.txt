@@ -1,0 +1,14 @@
+tachyon LICENSE = licenses/tachyon_license.txt
+zslay LICENSE = licenses/zslay_license.txt
+boringssl LICENSE = licenses/vendor/boringssl_license.txt
+Fiat AUTHORS and LICENSE matched
+libdeflate COPYING = licenses/vendor/libdeflate_license.txt
+libxev LICENSE = licenses/libxev_license.txt
+lshpack LICENSE = licenses/vendor/ls_hpack_license.txt
+lsqpack LICENSE = licenses/vendor/ls_qpack_license.txt
+lsquic LICENSE = licenses/vendor/lsquic_license.txt
+lsquic LICENSE.chrome matched
+zlib LICENSE = licenses/zlib_license.txt
+sqlite3.c: OK
+sqlite3.h: OK
+No local fork patches or overlays

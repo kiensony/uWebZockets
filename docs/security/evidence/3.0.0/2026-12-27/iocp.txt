@@ -1,0 +1,58 @@
+wine-10.0 (Ubuntu 10.0~repack-12ubuntu1)
+1/9 core-test.iocp_tests.test.iocp-retire: queued accept without a peer...OK
+2/9 core-test.iocp_tests.test.iocp-retire: rearm accepts a second peer while the first socket stays live...OK
+3/9 core-test.iocp_tests.test.iocp-retire: active TCP read...OK
+4/9 core-test.iocp_tests.test.iocp-retire: queued TCP write...OK
+5/9 core-test.iocp_tests.test.iocp-retire: queued read and write retire before the same slot is reused...OK
+6/9 core-test.iocp_tests.test.iocp-retire: closing inside accept disarms the listener and EOF releases once...OK
+7/9 core-test.iocp_tests.test.iocp-retire: inline close on successful read defers slot reuse...OK
+8/9 core-test.iocp_tests.test.iocp-retire: inline close on successful write defers slot reuse...OK
+9/9 quic-test.udp_wake_tests.test.iocp-retire: UDP receive...OK
+All 9 tests passed.
+Repeated the nine-case IOCP group 10 times with no failed or skipped tests.
+
+libxev integration source under Wine
+1/36 main.test_0...OK
+2/36 backend.iocp.test.iocp: loop time...OK
+3/36 backend.iocp.test.iocp: stop...OK
+4/36 backend.iocp.test.iocp: timer...OK
+5/36 backend.iocp.test.iocp: timer reset...OK
+6/36 backend.iocp.test.iocp: timer reset before tick...OK
+7/36 backend.iocp.test.iocp: timer reset after trigger...OK
+8/36 backend.iocp.test.iocp: timer cancellation...OK
+9/36 backend.iocp.test.iocp: canceling a completed operation...OK
+10/36 backend.iocp.test.iocp: noop...OK
+11/36 backend.iocp.test.iocp: file IO...OK
+12/36 backend.iocp.test.iocp: file IO with offset...OK
+13/36 backend.iocp.test.iocp: socket accept/connect/send/recv/close...OK
+14/36 backend.iocp.test.iocp: recv cancellation...OK
+15/36 backend.iocp.test.iocp: accept cancellation...OK
+16/36 backend.iocp.test.iocp: timer_carries_second...OK
+17/36 backend.iocp.test.iocp: no_wait polls one ready batch after local completions...OK
+18/36 backend.iocp.test.iocp: no_wait only consumes null wakeups while active and running...OK
+19/36 backend.iocp.test.iocp: completed send cancellation...OK
+20/36 backend.iocp.test.iocp: completed backlog accept cancellation...OK
+21/36 backend.iocp.test.iocp: completed send cancellation with original packet...OK
+22/36 backend.iocp.test.iocp: queued and dead socket cancellation skip the kernel...OK
+23/36 backend.iocp.test.iocp: connect IPv4 submit and prebound reuse...OK
+24/36 backend.iocp.test.iocp: connect IPv6 submit and prebound reuse...OK
+25/36 backend.iocp.test.iocp: connect refusal beats a live deadline...OK
+26/36 backend.iocp.test.iocp: connect deadline expires before port dispatch and cancellation drains...OK
+27/36 backend.iocp.test.iocp: connect cancellation after a prior submission error...OK
+28/36 backend.iocp.test.iocp: connect rejects a socket owned by another loop before submission...OK
+29/36 api.Xev(.iocp,backend.iocp).test_0...OK
+30/36 watcher.async.AsyncIOCP(api.Xev(.iocp,backend.iocp)).test_0...OK
+31/36 watcher.timer.TimerLoop(api.Xev(.iocp,backend.iocp)).test_0...OK
+32/36 watcher.file.FileStream(api.Xev(.iocp,backend.iocp)).test_0...OK
+33/36 watcher.process.ProcessIocp(api.Xev(.iocp,backend.iocp)).test_0...OK
+34/36 watcher.stream.GenericStream(api.Xev(.iocp,backend.iocp)).test_0...OK
+35/36 watcher.tcp.TCPStream(api.Xev(.iocp,backend.iocp)).test_0...OK
+36/36 watcher.udp.UDPSendtoIOCP(api.Xev(.iocp,backend.iocp)).test_0...OK
+All 36 tests passed.
+
+SQL IOCP under Wine
+1/4 sql-test.sql_iocp_tests.test.sql-iocp: stop before connect dispatch retains the socket through cancellation...OK
+2/4 sql-test.sql_iocp_tests.test.sql-iocp: stop with startup read and write retains the socket through cancellation...OK
+3/4 sql-test.sql_iocp_tests.test.sql-iocp: stop CancelRequest before connect dispatch...OK
+4/4 sql-test.sql_iocp_tests.test.sql-iocp: stop CancelRequest with read and write pending...OK
+All 4 tests passed.

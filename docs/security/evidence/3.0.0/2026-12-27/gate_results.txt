@@ -1,0 +1,84 @@
+$ sh scripts/check_release_version.sh 3.0.0 (original revision)
+build.zig.zon version does not match 3.0.0
+
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py (initial checks)
+ModuleNotFoundError: No module named 'security_boundaries'
+FAILED (failures=9, errors=1)
+
+SBOM bundled component check before adding the component graph
+AssertionError: xxhash
+
+3.0.1 trial before adding the three missing surfaces
+release metadata matches 3.0.1
+stale surfaces after patch bump: docs/mcp.md, docs/modules.md, docs/security/sbom.json
+
+IOCP rearm filter before adding the case (no matching test, 1/1 result check failed)
+Build Summary: 53/53 steps succeeded
+
+IOCP rearm and iocp-retire suite under Wine
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 9/9 tests passed
+
+libxev integration revision, debug then safe
+Build Summary: 3/3 steps succeeded; 148/152 tests passed (4 skipped)
+Build Summary: 3/3 steps succeeded; 148/152 tests passed (4 skipped)
+
+Backend-specific UDP tests
+epoll udp GRO: --build-id=0x0be8e6299c5a48828a2cf1fee2ad04ba
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+epoll udp wake: --build-id=0xbd1d94d9176f4d0e96f58f634a11e51b
+Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+io_uring udp GRO: --build-id=0x1818d24bd52b44b9ae8648c9849e6b80
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+io_uring udp wake: --build-id=0xa44443fa96f14897a0e1d8318356b1a3
+Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+
+Default backend and low memlock
+Rolling restart default
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.001s
+Rolling restart low_memlock
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.000s
+3563699 io_uring_setup(4096, {flags=0, sq_thread_cpu=0, sq_thread_idle=1000, sq_entries=4096, cq_entries=8192, features=IORING_FEAT_SINGLE_MMAP|IORING_FEAT_NODROP|IORING_FEAT_SUBMIT_STABLE|IORING_FEAT_RW_CUR_POS|IORING_FEAT_CUR_PERSONALITY|IORING_FEAT_FAST_POLL|IORING_FEAT_POLL_32BITS|IORING_FEAT_SQPOLL_NONFIXED|IORING_FEAT_EXT_ARG|IORING_FEAT_NATIVE_WORKERS|IORING_FEAT_RSRC_TAGS|IORING_FEAT_CQE_SKIP|IORING_FEAT_LINKED_FILE|IORING_FEAT_REG_REG_RING|IORING_FEAT_RECVSEND_BUNDLE|IORING_FEAT_MIN_TIMEOUT|IORING_FEAT_RW_ATTR|IORING_FEAT_NO_IOWAIT, sq_off={head=0, tail=4, ring_mask=16, ring_entries=24, flags=36, dropped=32, array=131136, user_addr=0}, cq_off={head=8, tail=12, ring_mask=20, ring_entries=28, overflow=44, cqes=64, flags=40, user_addr=0}}) = 3
+
+epoll fallback
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.001s
+3569665 io_uring_setup(256, {flags=0, sq_thread_cpu=0, sq_thread_idle=1000}) = -1 ENOSYS (Function not implemented) (INJECTED)
+3569665 epoll_create1(EPOLL_CLOEXEC)    = 4
+
+$ sh scripts/check_dependency_forks.sh --offline
+libxev pin is a full fork commit and all four views agree
+lsquic pin is a full fork commit and all four views agree
+h1spec submodule is a full fork commit with no local patch
+
+$ sh scripts/check_dependency_forks.sh
+libxev mirror matches reviewed sync 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic mirror matches reviewed sync 9bb324434ca2a1c3d48501ee9549404b2dfbcf37
+lsquic pin is a full fork commit and all four views agree
+h1spec mirror matches reviewed sync f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+
+$ sh scripts/check_dependency_forks.sh --exact-mirrors (exit 1)
+libxev mirror matches upstream at 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic upstream advanced to db692e8581d4a63a534a80bf8834648b2c6ee57d; sync the mirror, review, and update scripts/dependency_mirrors.env
+
+$ sh scripts/check_h1spec_fork.sh --exact-mirrors
+h1spec mirror matches upstream at f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+
+Source SBOM validation
+CycloneDX 1.6 schema validation passed for 18 components
+
+$ (cd tests/package_consumer && zig build check -Doptimize=safe -j3 --summary line)
+Build Summary: 18/18 steps succeeded
+
+$ sh scripts/check_package_paths.sh -j3 --summary line
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build

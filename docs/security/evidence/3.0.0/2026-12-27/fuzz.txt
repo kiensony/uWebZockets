@@ -1,0 +1,22 @@
+    ======= FUZZING REPORT =======
+    Step: run test
+    Fuzz test: "udp_receive_fuzz_tests.test.fuzz: UDP ancillary decoding preserves datagram bounds" (b67969dff93a8f5e)
+    Runs: 0 -> 100040
+    Unique runs: 0 -> 37
+    Coverage: 0/8856 -> 126/8856 (1.42%)
+    ------------------------------
+    Step: run test
+    Fuzz test: "sql_fuzz_tests.test.fuzz: PostgreSQL frames and migration checksums preserve bounds" (e4c52cf4adb649eb)
+    Runs: 0 -> 100862
+    Unique runs: 0 -> 857
+    Coverage: 0/9973 -> 145/9973 (1.45%)
+    ------------------------------
+    Step: run test
+    Fuzz test: "fuzz_main.test.fuzz: protocol parsers preserve bounded state" (74516e0bd1cbe5f1)
+    Runs: 0 -> 809695
+    Unique runs: 0 -> 9619
+    Coverage: 0/16304 -> 3578/16304 (21.95%)
+    ------------------------------
+    Values are accumulated across multiple runs when preserving the cache.
+    ==============================
+    Build Summary: 44/44 steps succeeded; 11/11 tests passed

@@ -1,0 +1,26 @@
+Additional Git input commits and trees
+boringssl d3bf4795ad5b79d646cddf2fec687da5b9b502db 92ce790e497fe2b5989d9dab81d5301a1b594b68
+libdeflate 92e6a0db9fa848d742f9eb286c92afc60f2c3dda 8d94d0b8d088ca8a2cb8ddb756ce8299dcc4ae0b
+
+nix hash path on full checkouts or unpacked downloads
+nix (Nix) 2.34.3
+boringssl sha256-PKIXmxdr8DtYuz54vxxrSNy3qNYakFoGByoTTAHCB08= OK
+libdeflate sha256-QVF2XL8Qu3mTszKKtx+8BExkTGkpMANXjkAe3XXPUJQ= OK
+libxev sha256-taFF4AJarS1o+hRLgSNIXe19NSHL6Eqfd8uQTaJ9yyU= OK
+lshpack sha256-oXfrZYOnKD2fAL6sX/6kaSL3F7/Wz9G9k8zRS4HJfUU= OK
+lsqpack sha256-kbwtvlEmWBA+qUUwYhpZuh5rvNxBum30d6RQDbAF5AM= OK
+lsquic sha256-lCLPZ8DC3An5EeHRzLOeYyWb87Nqr6KAB8UNDzW7DMo= OK
+tachyon sha256-To4BfHkk+qg5EOBO6nFURbXNDsXgQ9Ctv0+J12R814c= OK
+zlib sha256-tKLefmGqB2HVUMILJ7Gqa0v9GH7fqv64d5S5kK1tcYU= OK
+zslay sha256-4sNFnz1rVkjHo0nYDxhSBdJOPtpoyzWZ/CbJHjIcK5U= OK
+
+zig fetch on the same trees
+boringssl N-V-__8AAA5Ieg5843crc8uXWdNhmmfStwJqA-9TknJSx3_n OK
+libdeflate N-V-__8AAEaRCwCsYb_rSsH72Pb6DNFQLSjdRzTFOVsJWcoB OK
+libxev libxev-0.0.0-86vtc4xnFQBJRXrobncsVSvXd3lPil3HKqXrFoI-J5Qa OK
+lshpack N-V-__8AABdJVQA4Si44bpY_UYIuBqJm--4p63YluoS15TT- OK
+lsqpack N-V-__8AANUVVwDVcoOf9vCuxr9NUBhMvdV-XuREQFIxja8H OK
+lsquic N-V-__8AAM6TdAA3jJueByCGZu8PsHHydVIad496J2Fhc--L OK
+tachyon tachyon-0.1.6-YdCJDqpCBQAdLMd__87m-joNY_bQbNKB_HSfY_kRLBQL OK
+zlib N-V-__8AAJ2cNgAgfBtAw33Bxfu1IWISDeKKSr3DAqoAysIJ OK
+zslay zslay-0.6.1-OB-IfN19AQBUrppAs5wPdF6Mh8iCngZXb7jXxt622JDB OK

@@ -1,0 +1,73 @@
+Direct shell gate results from SB-07 mutations in an isolated Git checkout
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+missing row (exit 1) security boundaries: SB-08: row outside register table
+duplicate row (exit 1) security boundaries: register line 60: duplicate SB-07
+unknown ID (exit 1) security boundaries: register line 59: unknown ID SB-65
+missing owner (exit 1) security boundaries: SB-07: missing Owner
+missing class (exit 1) security boundaries: SB-07: missing Class
+missing target (exit 1) security boundaries: SB-07: missing Target
+missing proof (exit 1) security boundaries: SB-07: missing Required proof
+missing review trigger (exit 1) security boundaries: SB-07: missing Review trigger
+defer without dated trigger (exit 1) security boundaries: SB-07: review date required
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+
+Verification before tightening the gate
+FAIL: unittest.case.FunctionTestCase (test_workflows)
+AssertionError: the IOCP summary check needs Bash pipefail
+FAIL: unittest.case.FunctionTestCase (test_pin_drift)
+AssertionError: verify_views accepted invalid input
+FAIL: unittest.case.FunctionTestCase (test_register)
+AssertionError: validate accepted invalid input
+FAIL: unittest.case.FunctionTestCase (test_policy)
+AssertionError: validate_policy accepted invalid input
+FAILED (failures=4)
+FAIL: unittest.case.FunctionTestCase (test_workflows)
+AssertionError: incorrect IOCP result for 9/9, exit 0
+FAILED (failures=1)
+
+Candidate checks
+$ zig fmt src builds examples tests fuzz
+$ zig fmt --check build.zig build.zig.zon builds src examples tests fuzz
+$ sh scripts/check_conventions.sh
+$ sh scripts/check_protocol_imports.sh
+info(protocol_imports): core sources have no Protobuf or gRPC imports
+info(protocol_imports): Protobuf sources are standalone
+$ sh scripts/check_release_version.sh
+release metadata matches 3.0.0
+$ sh scripts/check_release_version.sh 3.0.0
+release metadata matches 3.0.0
+$ sh scripts/check_security_boundaries.sh
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py
+unittest.case.FunctionTestCase (test_checkout) ... ok
+unittest.case.FunctionTestCase (test_workflows) ... ok
+unittest.case.FunctionTestCase (test_dependency_inventory) ... ok
+unittest.case.FunctionTestCase (test_pin_drift) ... ok
+unittest.case.FunctionTestCase (test_patch_bump) ... ok
+unittest.case.FunctionTestCase (test_register) ... ok
+unittest.case.FunctionTestCase (test_release_map) ... ok
+unittest.case.FunctionTestCase (test_fields) ... ok
+unittest.case.FunctionTestCase (test_policy) ... ok
+unittest.case.FunctionTestCase (test_threat_model) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.059s
+
+OK
+$ /usr/bin/python3 -B scripts/actions_inventory_complete.py
+actions_inventory_complete: 71 external uses checked
+$ /usr/bin/python3 -B scripts/publish_requires_native_runtimes.py
+publish_requires_native_runtimes: Windows and macOS required
+$ /usr/bin/python3 -B scripts/test_publish_requires_native_runtimes.py
+rejected 5 invalid native triggers
+rejected 8 invalid native commands
+rejected 10 invalid Windows SQL IOCP steps
+publish_requires_native_runtimes: Windows and macOS required
+$ /usr/bin/python3 -B scripts/test_publish_requires_verified_annotated_tag.py
+metadata routing and 34 offline publication fixtures passed
+$ sh scripts/check_docs.sh
+markdown documentation links resolve
+$ git diff --check

@@ -1,0 +1,69 @@
+$ zig build test --summary line -j6 --build-id=0x9eaa5558f49942b7b9220d39df32e318
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+$ env ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 zig build test -Dsanitize=true -Doptimize=safe --summary line -j6 --build-id=0xa8ad361b9158456bbe06dac22d90f5fa
+Build Summary: 63/63 steps succeeded; 1466/1484 tests passed (18 skipped)
+
+$ zig version
+0.17.1
+$ zig build test-compile -Doptimize=safe -j6 --summary line
+Build Summary: 54/54 steps succeeded
+$ env MSAN_OPTIONS=halt_on_error=1:track_origins=2 zig build msan -Dmemory-sanitize=true -Doptimize=safe -j4 --summary line
+Build Summary: 17/17 steps succeeded
+$ zig build oss-fuzz-smoke -Doptimize=safe -j4 --summary line
+Build Summary: 34/34 steps succeeded
+$ zig build oss-fuzz-objects -Doptimize=safe -j4 --summary line
+non-empty fuzzer counter sections present in 16 object(s)
+Build Summary: 35/35 steps succeeded
+$ zig build lib -Doptimize=fast -j5 --summary line
+Build Summary: 21/21 steps succeeded
+$ zig build test-compile -Dtarget=x86_64-windows-gnu -Doptimize=safe -j8 --summary line
+Build Summary: 54/54 steps succeeded
+$ zig build lib -Dtarget=x86_64-windows-gnu -Doptimize=fast -j6 --summary line
+Build Summary: 21/21 steps succeeded
+$ zig build test-unit -Dtest-filter="xev:" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 14/14 tests passed
+$ zig build test-unit -Dtest-filter="tcp: backend socket retirement policy" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+$ zig build test-unit -Dtest-filter="drain:" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+$ zig build test-unit -Dtest-filter="http2 graceful drain" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 18/18 tests passed
+$ zig build test-unit -Dtest-filter="WebSocket drain" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 16/16 tests passed
+$ zig build test-unit -Dtest-filter="udp GRO:" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+$ zig build test-unit -Dtest-filter="udp receive:" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 9/9 tests passed
+$ zig build test-unit -Dtest-filter="activation:" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 9/9 tests passed
+$ zig build test-unit -Dtest-filter="signal" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 7/7 tests passed
+$ zig build test-unit -Dtest-filter="timer scheduler" -j6 --summary line
+Build Summary: 53/53 steps succeeded; 3/3 tests passed
+$ zig build rolling-example -j6 --summary line
+Build Summary: 18/18 steps succeeded
+$ /usr/bin/python3 -B scripts/check_rolling_restart.py zig-out/bin/rolling_server
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.000s
+
+IOCP CI summary check, previous run was cached (exit 1)
+Build Summary: 53/53 steps succeeded
++- run test cached
++- run test proto_tests cached
++- run test grpc_tests cached
+Expected all nine or more IOCP tests to pass
+
+IOCP CI summary check on a fresh build under Wine
+Build Summary: 53/53 steps succeeded; 9/9 tests passed
++- run test 9 pass (9 total) 1s MaxRSS:14M
++- run test proto_tests success 1s MaxRSS:6M
++- run test grpc_tests success 1s MaxRSS:8M
+
+Filtered source consumer with the complete working tree staged in an isolated copy
+$ sh scripts/check_package_paths.sh -j3 --summary line
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build
+uWebZockets-3.0.0-SD3SPIW-0gBaJP5rt-g9UiCioTI77kkwNiTyID53IRII.tar.gz
+uWebZockets-3.0.0-SD3SPIW-0gBaJP5rt-g9UiCioTI77kkwNiTyID53IRII/licenses/vendor/lsquic_components.txt
+Package excludes h1spec and tests.
