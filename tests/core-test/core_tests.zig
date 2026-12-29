@@ -648,6 +648,24 @@ test "tcp: empty-ring write takes the direct sendmsg path" {
     try std.testing.expectEqualStrings(payload, received[0..received_len]);
 }
 
+fn nonblocking_stream_pair() ![2]std.posix.fd_t {
+    // Darwin's socketpair does not accept SOCK_NONBLOCK in the socket type.
+    var pair: [2]std.posix.fd_t = undefined;
+    if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &pair) != 0)
+        return error.SocketPairFailed;
+    errdefer for (pair) |fd| tcp.close_socket(fd);
+
+    const nonblocking: c_int = 1 << @bitOffsetOf(std.c.O, "NONBLOCK");
+    for (pair) |fd| {
+        const flags = std.c.fcntl(fd, std.c.F.GETFL, @as(c_int, 0));
+        if (flags < 0) return error.GetFlagsFailed;
+        if (std.c.fcntl(fd, std.c.F.SETFL, flags | nonblocking) < 0)
+            return error.SetNonblockingFailed;
+        try std.testing.expect(zero_copy.is_nonblocking(fd));
+    }
+    return pair;
+}
+
 test "tcp: file response keeps the body pump armed before the head write" {
     if (!zero_copy.kernel_send_supported)
         return unsupported("file response body pump test requires kernel sendfile");
@@ -661,19 +679,10 @@ test "tcp: file response keeps the body pump armed before the head write" {
     defer if (file_owned) file.close(std.testing.io);
     try file.writePositionalAll(std.testing.io, payload, 0);
 
-    var pair: [2]std.posix.fd_t = undefined;
-    if (std.c.socketpair(
-        std.posix.AF.UNIX,
-        std.posix.SOCK.STREAM | std.posix.SOCK.NONBLOCK,
-        0,
-        &pair,
-    ) != 0) {
-        return error.SocketPairFailed;
-    }
-    defer _ = std.posix.system.close(pair[1]);
-
     var event_loop = try loop.init();
     defer loop.deinit(&event_loop);
+    const pair = try nonblocking_stream_pair();
+    defer tcp.close_socket(pair[1]);
 
     var ring: [512]u8 = undefined;
     var conn = tcp.TcpConnection{
@@ -682,6 +691,11 @@ test "tcp: file response keeps the body pump armed before the head write" {
         .write_queue = &ring,
     };
     conn.loop = event_loop.get_xev_loop();
+    errdefer {
+        // A failed assertion can leave both the file and a queued write owned by the connection.
+        tcp.close_connection(&conn);
+        event_loop.xev_loop.run(.until_done) catch @panic("file response failed to drain");
+    }
 
     try conn.begin_file_response("200 OK", "", "", file, 0, payload.len, false);
     file_owned = false;

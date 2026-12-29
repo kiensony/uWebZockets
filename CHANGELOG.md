@@ -13,6 +13,9 @@ uses Semantic Versioning.
   cannot be armed. Finish in-flight Windows console posts before closing IOCP.
 - Initialize the kqueue worker queue before an early submit, wake sleeping
   workers before joining the pool and bound FreeBSD worker wake latency.
+- Apply the Windows listener context before handing an accepted socket to
+  the application so access logs can record the peer address. Close the
+  socket and retry with bounded backoff if the update fails.
 - Exercise cancellation during epoll submission and cover cancellation
   before and after submission, close from an accept callback and slot reuse in the
   [loopback soak](tests/core-test/completion_tests.zig).
