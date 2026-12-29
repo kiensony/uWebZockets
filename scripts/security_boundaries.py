@@ -22,7 +22,7 @@ def release_map(plan):
     section = plan.split("### 16.2 Boundary register and release map\n")[-1].split("\n### ")[0]
     expected = {}
     for line in section.splitlines():
-        if not line.startswith("| SB-"):
+        if "|" not in line or "SB-" not in line:
             continue
         cells = [cell.strip() for cell in line.split("|")[1:-1]]
         if len(cells) != 6 or cells[0] not in IDS or cells[0] in expected:
@@ -134,7 +134,10 @@ def validate(register, policy):
 
 
 def validate_policy(policy):
-    # Blank lines delimit claims, including the support table and the intake list.
+    # Headings can name an ID without repeating the paragraph's proof link.
+    unknown = set(re.findall(r"\bSB-\w+", policy)) - IDS
+    if unknown:
+        raise ValueError(f"SECURITY.md: unknown IDs {', '.join(sorted(unknown))}")
     headings = set(re.findall(r"^## (.+)$", policy, re.MULTILINE))
     missing = (RESPONSE_SECTIONS | {"Security boundaries"}) - headings
     if missing:
@@ -144,6 +147,7 @@ def validate_policy(policy):
         ids = {identifier for identifier, _ in POLICY_LINK.findall(section)}
         if not ids or (heading in RESPONSE_SECTIONS and "SB-05" not in ids):
             raise ValueError(f"SECURITY.md: unmapped section {heading}")
+    # Blank lines delimit claims, including the support table and the intake list.
     for block in re.split(r"\n[ \t]*\n", policy.strip()):
         text = re.sub(r"^#+ .*$", "", block, flags=re.MULTILINE).strip()
         if not text:
@@ -152,7 +156,7 @@ def validate_policy(policy):
         if not links or len(links) != len(re.findall(r"\bSB-\w+", text)):
             raise ValueError(f"SECURITY.md: missing or malformed boundary link near {text[:60]!r}")
         for identifier, anchor in links:
-            if identifier not in IDS or identifier.lower() != anchor:
+            if identifier.lower() != anchor:
                 raise ValueError(f"SECURITY.md: invalid reference {identifier} -> {anchor}")
 
 

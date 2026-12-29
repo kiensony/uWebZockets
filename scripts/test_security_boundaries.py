@@ -201,6 +201,10 @@ def test_release_map():
         fields = row.split("|")
         entry = next(line for line in plan.splitlines() if line.startswith(f"|{fields[1]}|"))
         require(fields[3:6] == entry.split("|")[3:6], f"release map differs for{fields[1]}")
+    entry = next(line for line in plan.splitlines() if line.startswith("| SB-07 |"))
+    for identifier in ("SB-07", "SB-99"):
+        extra = entry.replace("| SB-07 |", f"|{identifier}|")
+        rejected(gate.release_map, plan.replace(entry, entry + "\n" + extra))
 
 
 def test_fields():
@@ -222,6 +226,7 @@ def test_fields():
 
 def test_policy():
     gate.validate_policy(POLICY)
+    rejected(gate.validate_policy, POLICY + "\n\n### Additional coverage (SB-99)\n")
     for claim in ("A new support promise.", "[SB-99](docs/security_boundaries.md#sb-99)",
                   "[SB-01](docs/security_boundaries.md#sb-02)"):
         rejected(gate.validate_policy, POLICY + "\n\n" + claim)
