@@ -7,16 +7,26 @@
 | Tachyon | 0.1.6 (87e80489c6bca92c3892c7d834b13c8b35db4c18) | MIT |
 | zslay (via Tachyon) | 0.6.1 | MIT |
 | libxev | a8090ddf385af40c05c1d24c202646eaeed23ec8 (farbenbuilds fork `uwz/zig-0.17`, base 451a2bc03644c2b70fb28a808313d12989bfa8e3) | MIT |
-| BoringSSL | 0.20261020.0 (d3bf4795ad5b79d646cddf2fec687da5b9b502db) | ISC-style and component licenses |
+| BoringSSL | 0.20261020.0 (d3bf4795ad5b79d646cddf2fec687da5b9b502db) | [Apache-2.0](licenses/vendor/boringssl_license.txt) |
 | Fiat Crypto (via BoringSSL) | BoringSSL revision above | Apache-2.0 |
 | lsquic | 8882961f65a9dfa06f187b54ad85a63ed57ae326 (farbenbuilds fork, base 4.13.0 76b653025b6789f51cea724cd373480ecb5cea94) | MIT and bundled component licenses |
 | ls-qpack | 2.7.0 (91567706c41c0d97ab8dc576873ecd472d7869fa) | MIT |
 | ls-hpack | fda48e02491d865cce00612be8cc10c2622b8e55 | MIT |
-| libdeflate | 1.26 | MIT |
+| libdeflate | 1.26 (92e6a0db9fa848d742f9eb286c92afc60f2c3dda) | MIT |
 | zlib | 1.3.2 | zlib License |
 | Unicode SASLprep data (optional SQL authentication) | Unicode 3.2, RFC 3454/RFC 4013 tables | Unicode License V3 |
 | SQLite (optional) | 3.54.1 (amalgamation SHA3-256 92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30) | Public domain |
 | h1spec | 5bb6be495c8e23e990fd9758add91762ce410a68 (farbenbuilds fork, base f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e) | Unverified (test-only) |
+
+The pinned BoringSSL notice also covers Go-licensed TLS test support, which
+is absent from the compiled libcrypto and libssl libraries.
+
+The lsquic build uses code covered by the
+[Chromium notice](licenses/vendor/lsquic_chrome_license.txt), xxHash and
+rapidhash (BSD-2-Clause), Google's minmax code and the FreeBSD queue header
+(BSD-3-Clause). The Windows queue header comes from lsquic and the musl
+copy comes from ls-hpack. Their [component notices](licenses/vendor/lsquic_components.txt)
+are retained alongside the parent licenses.
 
 The pinned h1spec compliance source contains no license notice. Its previous
 MIT attribution is unverified. The release owner approved the 2.5.5
