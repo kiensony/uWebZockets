@@ -64,6 +64,15 @@ version_patch=$(printf '%s\n' "$version_core" | cut -d. -f3)
 [ "$version_core" = "$abi_version" ] ||
     fail "C ABI macros do not match $version_core"
 
+sbom_version=$(sed -n '/^  "metadata": {$/,/^  },$/s/^[[:space:]]*"version": "\([^"]*\)",$/\1/p' \
+    docs/security/sbom.json)
+[ "$expected_version" = "$sbom_version" ] ||
+    fail "docs/security/sbom.json project version is stale"
+grep -Fq "native module matrix for $expected_version." docs/modules.md ||
+    fail "docs/modules.md version is stale"
+grep -Fq "Version $expected_version supports tools only." docs/mcp.md ||
+    fail "docs/mcp.md version is stale"
+
 grep -Fq "static_assert(UWZ_VERSION_MAJOR == $version_major);" \
     tests/c_api/header_cpp.cc || fail "C++ major-version assertion is stale"
 grep -Fq "static_assert(UWZ_VERSION_MINOR == $version_minor);" \

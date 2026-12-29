@@ -1,0 +1,637 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "library",
+      "bom-ref": "uWebZockets",
+      "name": "uWebZockets",
+      "version": "3.0.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "bom-ref": "boringssl",
+      "name": "boringssl",
+      "version": "d3bf4795ad5b79d646cddf2fec687da5b9b502db",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/google/boringssl#d3bf4795ad5b79d646cddf2fec687da5b9b502db"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AAA5Ieg5843crc8uXWdNhmmfStwJqA-9TknJSx3_n"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-PKIXmxdr8DtYuz54vxxrSNy3qNYakFoGByoTTAHCB08="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-PKIXmxdr8DtYuz54vxxrSNy3qNYakFoGByoTTAHCB08="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "fiat-crypto",
+      "name": "fiat-crypto",
+      "version": "d3bf4795ad5b79d646cddf2fec687da5b9b502db",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "boringssl/third_party/fiat"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "h1spec",
+      "name": "h1spec",
+      "version": "5bb6be495c8e23e990fd9758add91762ce410a68",
+      "scope": "excluded",
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/farbenbuilds/h1spec"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:license:status",
+          "value": "Unverified, test only. Exclude from distribution."
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libdeflate",
+      "name": "libdeflate",
+      "version": "92e6a0db9fa848d742f9eb286c92afc60f2c3dda",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/ebiggers/libdeflate#92e6a0db9fa848d742f9eb286c92afc60f2c3dda"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AAEaRCwCsYb_rSsH72Pb6DNFQLSjdRzTFOVsJWcoB"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-QVF2XL8Qu3mTszKKtx+8BExkTGkpMANXjkAe3XXPUJQ="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-QVF2XL8Qu3mTszKKtx+8BExkTGkpMANXjkAe3XXPUJQ="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "libxev",
+      "name": "libxev",
+      "version": "a8090ddf385af40c05c1d24c202646eaeed23ec8",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/farbenbuilds/libxev#a8090ddf385af40c05c1d24c202646eaeed23ec8"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "libxev-0.0.0-86vtc4xnFQBJRXrobncsVSvXd3lPil3HKqXrFoI-J5Qa"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-taFF4AJarS1o+hRLgSNIXe19NSHL6Eqfd8uQTaJ9yyU="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-taFF4AJarS1o+hRLgSNIXe19NSHL6Eqfd8uQTaJ9yyU="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lshpack",
+      "name": "lshpack",
+      "version": "fda48e02491d865cce00612be8cc10c2622b8e55",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/litespeedtech/ls-hpack#fda48e02491d865cce00612be8cc10c2622b8e55"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AABdJVQA4Si44bpY_UYIuBqJm--4p63YluoS15TT-"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-oXfrZYOnKD2fAL6sX/6kaSL3F7/Wz9G9k8zRS4HJfUU="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-oXfrZYOnKD2fAL6sX/6kaSL3F7/Wz9G9k8zRS4HJfUU="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lsqpack",
+      "name": "lsqpack",
+      "version": "91567706c41c0d97ab8dc576873ecd472d7869fa",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/litespeedtech/ls-qpack#91567706c41c0d97ab8dc576873ecd472d7869fa"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AANUVVwDVcoOf9vCuxr9NUBhMvdV-XuREQFIxja8H"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-kbwtvlEmWBA+qUUwYhpZuh5rvNxBum30d6RQDbAF5AM="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-kbwtvlEmWBA+qUUwYhpZuh5rvNxBum30d6RQDbAF5AM="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lsquic",
+      "name": "lsquic",
+      "version": "8882961f65a9dfa06f187b54ad85a63ed57ae326",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT AND BSD-3-Clause"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/farbenbuilds/lsquic#8882961f65a9dfa06f187b54ad85a63ed57ae326"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AAM6TdAA3jJueByCGZu8PsHHydVIad496J2Fhc--L"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-lCLPZ8DC3An5EeHRzLOeYyWb87Nqr6KAB8UNDzW7DMo="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-lCLPZ8DC3An5EeHRzLOeYyWb87Nqr6KAB8UNDzW7DMo="
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "minmax",
+      "name": "minmax",
+      "version": "8882961f65a9dfa06f187b54ad85a63ed57ae326",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "lsquic/src/liblsquic/lsquic_minmax.c"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "musl-queue",
+      "name": "musl-queue",
+      "version": "fda48e02491d865cce00612be8cc10c2622b8e55",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "lshpack/compat/queue/sys/queue.h"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "rapidhash",
+      "name": "rapidhash",
+      "version": "8882961f65a9dfa06f187b54ad85a63ed57ae326",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "lsquic/src/liblsquic/lsquic_rapidhash.h"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "sqlite",
+      "name": "sqlite",
+      "scope": "optional",
+      "version": "3.54.1",
+      "licenses": [
+        {
+          "license": {
+            "name": "Public domain"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://www.sqlite.org/2026/sqlite-amalgamation-3540100.zip",
+          "hashes": [
+            {
+              "alg": "SHA3-256",
+              "content": "92281c86e2957f9b9305890f9ac04204caa7b677cc868dc326d942689df28e30"
+            }
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:sqlite3.c:sha256",
+          "value": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52"
+        },
+        {
+          "name": "uwz:sqlite3.h:sha256",
+          "value": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "tachyon",
+      "name": "tachyon",
+      "version": "87e80489c6bca92c3892c7d834b13c8b35db4c18",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/farbenbuilds/tachyon#87e80489c6bca92c3892c7d834b13c8b35db4c18"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "tachyon-0.1.6-YdCJDqpCBQAdLMd__87m-joNY_bQbNKB_HSfY_kRLBQL"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-To4BfHkk+qg5EOBO6nFURbXNDsXgQ9Ctv0+J12R814c="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-To4BfHkk+qg5EOBO6nFURbXNDsXgQ9Ctv0+J12R814c="
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "unicode",
+      "name": "unicode",
+      "version": "3.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Unicode-3.0"
+          }
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "63311985444f32f15ed509d687d535452da1fb7cc64a879d5ee3e34c3e79b551"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "src/sql/unicode_3_2.zig"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "windows-queue",
+      "name": "windows-queue",
+      "version": "8882961f65a9dfa06f187b54ad85a63ed57ae326",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "lsquic/wincompat/sys/queue.h"
+        }
+      ]
+    },
+    {
+      "type": "file",
+      "bom-ref": "xxhash",
+      "name": "xxhash",
+      "version": "8882961f65a9dfa06f187b54ad85a63ed57ae326",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:source",
+          "value": "lsquic/src/liblsquic/lsquic_xxhash.c"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "zlib",
+      "name": "zlib",
+      "version": "1.3.2",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "Zlib"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/madler/zlib/releases/download/v1.3.2/zlib-1.3.2.tar.gz",
+          "hashes": [
+            {
+              "alg": "SHA-256",
+              "content": "bb329a0a2cd0274d05519d61c667c062e06990d72e125ee2dfa8de64f0119d16"
+            }
+          ]
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "N-V-__8AAJ2cNgAgfBtAw33Bxfu1IWISDeKKSr3DAqoAysIJ"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-uzKaCizQJ00FUZ1hxmfAYuBpkNcuEl7i36jeZPARnRY="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-tKLefmGqB2HVUMILJ7Gqa0v9GH7fqv64d5S5kK1tcYU="
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "zslay",
+      "name": "zslay",
+      "version": "0.6.1",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/farbenbuilds/zslay/archive/refs/tags/v0.6.1.tar.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "uwz:zig:package",
+          "value": "zslay-0.6.1-OB-IfN19AQBUrppAs5wPdF6Mh8iCngZXb7jXxt622JDB"
+        },
+        {
+          "name": "uwz:zon2nix:hash",
+          "value": "sha256-4sNFnz1rVkjHo0nYDxhSBdJOPtpoyzWZ/CbJHjIcK5U="
+        },
+        {
+          "name": "uwz:nix:hash",
+          "value": "sha256-4sNFnz1rVkjHo0nYDxhSBdJOPtpoyzWZ/CbJHjIcK5U="
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "ref": "uWebZockets",
+      "dependsOn": [
+        "boringssl",
+        "libdeflate",
+        "libxev",
+        "lshpack",
+        "lsqpack",
+        "lsquic",
+        "sqlite",
+        "tachyon",
+        "unicode",
+        "zlib"
+      ]
+    },
+    {
+      "ref": "boringssl",
+      "dependsOn": [
+        "fiat-crypto"
+      ]
+    },
+    {
+      "ref": "fiat-crypto",
+      "dependsOn": []
+    },
+    {
+      "ref": "h1spec",
+      "dependsOn": []
+    },
+    {
+      "ref": "libdeflate",
+      "dependsOn": []
+    },
+    {
+      "ref": "libxev",
+      "dependsOn": []
+    },
+    {
+      "ref": "lshpack",
+      "dependsOn": [
+        "musl-queue"
+      ]
+    },
+    {
+      "ref": "lsqpack",
+      "dependsOn": []
+    },
+    {
+      "ref": "lsquic",
+      "dependsOn": [
+        "boringssl",
+        "lshpack",
+        "lsqpack",
+        "zlib",
+        "minmax",
+        "rapidhash",
+        "windows-queue",
+        "xxhash"
+      ]
+    },
+    {
+      "ref": "minmax",
+      "dependsOn": []
+    },
+    {
+      "ref": "musl-queue",
+      "dependsOn": []
+    },
+    {
+      "ref": "rapidhash",
+      "dependsOn": []
+    },
+    {
+      "ref": "sqlite",
+      "dependsOn": []
+    },
+    {
+      "ref": "tachyon",
+      "dependsOn": [
+        "zslay"
+      ]
+    },
+    {
+      "ref": "unicode",
+      "dependsOn": []
+    },
+    {
+      "ref": "windows-queue",
+      "dependsOn": []
+    },
+    {
+      "ref": "xxhash",
+      "dependsOn": []
+    },
+    {
+      "ref": "zlib",
+      "dependsOn": []
+    },
+    {
+      "ref": "zslay",
+      "dependsOn": []
+    }
+  ]
+}

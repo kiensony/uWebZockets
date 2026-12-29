@@ -4,7 +4,7 @@ Enable `-Dmcp=true` on a native build or pass `.mcp = true` to
 `b.dependency`. The Zig API is `uz.mcp`. This contract covers the session
 profiles [2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)
 and [2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports).
-The default is 2025-11-25. Version 2.14.0 supports tools only.
+The default is 2025-11-25. Version 3.0.0 supports tools only.
 [ADR 0029](adr/0029-mcp-tools.md) records the boundary.
 
 ## Expose one route

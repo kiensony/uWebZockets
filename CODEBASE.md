@@ -2,7 +2,7 @@
 
 ## Scope
 
-µWebZockets 2.14.0 is a Zig 0.17.1 server framework with optional application
+µWebZockets 3.0.0 is a Zig 0.17.1 server framework with optional application
 modules. It supports HTTP/1.1, HTTP/2, WebSocket and HTTP/3 with bounded
 HPACK protocol storage. It combines an
 event-driven cross-platform transport (POSIX and Windows IOCP), fixed-capacity

@@ -34,7 +34,7 @@ rewrite()
     replacement=$3
     tmp_file=$(mktemp "${TMPDIR:-/tmp}/uwebzockets-bump.XXXXXX")
     trap 'rm -f "$tmp_file"' 0 1 2 15
-    sed "s|$pattern|$replacement|" "$file" > "$tmp_file"
+    sed "${4-}s|$pattern|$replacement|" "$file" > "$tmp_file"
     mv "$tmp_file" "$file"
     trap - 0 1 2 15
 }
@@ -51,6 +51,20 @@ rewrite build.zig.zon \
 rewrite flake.nix \
     '^\([[:space:]]*\)releaseVersion = "[^"]*";$' \
     '\1releaseVersion = "'"$new_version"'";'
+
+# The generated BOM also contains dependency versions. Only update the root.
+rewrite docs/security/sbom.json \
+    '^\([[:space:]]*\)"version": "[^"]*",$' \
+    '\1"version": "'"$new_version"'",' \
+    '/^  "metadata": {$/,/^  },$/'
+
+rewrite docs/modules.md \
+    '^This is the native module matrix for [0-9][0-9.]*\. In this table' \
+    "This is the native module matrix for $new_version. In this table"
+
+rewrite docs/mcp.md \
+    'Version [0-9][0-9.]* supports tools only\.' \
+    "Version $new_version supports tools only."
 
 rewrite include/uWebZockets.h \
     '^#define UWZ_VERSION_MAJOR .*$' \

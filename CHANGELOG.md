@@ -3,6 +3,13 @@
 All notable changes to µWebZockets are documented in this file. The project
 uses Semantic Versioning.
 
+## [3.0.0] - Unreleased
+
+### Security
+
+- The version changes to 3.0.0. Protocol behavior, public API signatures,
+  deployment limits, dependency pins and platform support remain unchanged.
+
 ## [2.14.0] - Unreleased
 
 ### Added
