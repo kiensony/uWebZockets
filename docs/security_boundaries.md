@@ -3,9 +3,10 @@
 Start with the [security policy](../SECURITY.md) for the supported surface and
 [private reporting instructions](../SECURITY.md#reporting-a-vulnerability).
 The [threat model](security/threat_model.md) describes the trust transitions.
-The [3.0.0 evidence](security/evidence/3.0.0/2026-12-27/README.md) records
-what actually ran. A link to a test describes a check. Only a recorded run
-establishes its outcome for a revision.
+The [3.0.0 baseline](security/evidence/3.0.0/2026-12-27/README.md) and
+[3.1.0 runtime checks](security/evidence/3.1.0/2026-12-29/README.md)
+record what actually ran. A test link describes a check. Only a recorded
+run establishes its outcome for a revision.
 
 ## Reading the register
 
@@ -55,12 +56,12 @@ sessions and JWT do not certify their broader security review.
 
 | ID | Boundary | Class | Target | Owner | Required proof | Status | Review trigger |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| SB-06 | <a name="sb-06"></a>Cancel, drain and retire callbacks before releasing worker storage | Fix | v3.1.0 | transport_io | [Loop lifecycle](../tests/core-test/xev_tests.zig), [Linux replay](security/evidence/3.0.0/2026-12-27/README.md) | Open | Run cancellation and slot reuse soaks across the backend matrix. |
-| SB-07 | <a name="sb-07"></a>Windows IOCP accept ownership, queued close and slot reuse | Fix | v3.1.0 | transport_io, build_vendor | [IOCP regressions](../tests/core-test/iocp_tests.zig), [native job](../.github/workflows/windows.yml), [Wine results](security/evidence/3.0.0/2026-12-27/iocp.txt), [native status](security/evidence/3.0.0/2026-12-27/README.md#inherited-closures) | Open | Require a green native windows-2025 run on the release commit. |
-| SB-08 | <a name="sb-08"></a>UDP ancillary metadata, segment lengths and sibling delivery | Fix | v3.1.0 | transport_io, quic_h3 | [Receive](../tests/quic-test/udp_receive_tests.zig), [GRO](../tests/quic-test/udp_gro_tests.zig), [backend runs](security/evidence/3.0.0/2026-12-27/README.md) | Open | Repeat on kernel or backend changes and require live HTTP/3 interop. |
-| SB-09 | <a name="sb-09"></a>One process signal watcher and loop wakeups | Fix | v3.1.0 | transport_io, dx_router | [Signal tests](../tests/core-test/signal_tests.zig), [wakeup tests](../tests/quic-test/udp_wake_tests.zig), [Linux results](security/evidence/3.0.0/2026-12-27/README.md#inherited-closures) | Open | Exercise conflicting installs and shutdown races per OS. |
-| SB-10 | <a name="sb-10"></a>Linux ASan, UBSan and leaks on the native graph. MSan covers the C boundary only | Harden | v3.1.0 | verification | [CI modes](../.github/workflows/test.yml), [MSan scope](../tests/sanitizers/msan_smoke.c), [local run](security/evidence/3.0.0/2026-12-27/README.md) | Open | Recheck instrumented components and sanitizer results on compiler or vendor changes. |
-| SB-11 | <a name="sb-11"></a>Process-sticky backend selection, fallback and introspection | Accept | v3.1.0 | transport_io | [Selection and retries](../tests/core-test/xev_tests.zig), [sticky policy](adr/0003-tls-cluster-operational-boundaries.md), [backend traces](security/evidence/3.0.0/2026-12-27/gate_results.txt) | Open | Decide fallback and public introspection in an ADR before changing selection. |
+| SB-06 | <a name="sb-06"></a>Cancel, drain and retire callbacks before releasing worker storage | Fix | v3.1.0 | transport_io | [Completion tests](../tests/core-test/completion_tests.zig), [client close](../tests/transport-test/client_tests.zig), [Linux CI](../.github/workflows/test.yml), [kqueue CI](../.github/workflows/macos.yml), [matrix and soaks](security/evidence/3.1.0/2026-12-29/README.md#completion-lifecycle) | Open | Verify the merged revision against the platform matrix and 24-hour soak. Repeat after changes to submit, cancellation or slot release. |
+| SB-07 | <a name="sb-07"></a>Windows IOCP accept ownership, queued close and slot reuse | Fix | v3.1.0 | transport_io, build_vendor | [IOCP retirement](../tests/core-test/iocp_tests.zig), [immediate error](../tests/core-test/iocp_accept_error.zig), [native job](../.github/workflows/windows.yml), [candidate jobs](security/evidence/3.1.0/2026-12-29/README.md#native-platforms) | Open | Require a green native windows-2025 run on the release commit. |
+| SB-08 | <a name="sb-08"></a>UDP ancillary metadata, segment lengths and sibling delivery | Fix | v3.1.0 | transport_io, quic_h3 | [Receive](../tests/quic-test/udp_receive_tests.zig), [GRO](../tests/quic-test/udp_gro_tests.zig), [HTTP/3 CI](../.github/workflows/http3_compliance.yml), [live batches](security/evidence/3.1.0/2026-12-29/interop.txt) | Open | Require live HTTP/3 interop on the release commit and after kernel or backend changes. |
+| SB-09 | <a name="sb-09"></a>One process signal watcher and loop wakeups | Fix | v3.1.0 | transport_io, dx_router | [Signal tests](../tests/core-test/signal_tests.zig), [delivery](../tests/core-test/signal_delivery_tests.zig), [wakeups](../tests/core-test/wakeup_tests.zig), [CI](../.github/workflows/test.yml), [replay](security/evidence/3.1.0/2026-12-29/README.md#signals-and-wakeups) | Open | Require the shutdown matrix on each supported OS at release and after watcher changes. |
+| SB-10 | <a name="sb-10"></a>Linux ASan, UBSan and leaks on the native graph. MSan covers the C boundary only | Harden | v3.1.0 | verification | [CI modes](../.github/workflows/test.yml), [MSan scope](../tests/sanitizers/msan_smoke.c), [Linux results](security/evidence/3.1.0/2026-12-29/linux.txt), [matrix](security/evidence/3.1.0/2026-12-29/runtime.txt) | Open | Require instrumented release checks. Repeat on compiler or vendor changes. |
+| SB-11 | <a name="sb-11"></a>Process-sticky backend selection, fallback and introspection | Accept | v3.1.0 | transport_io | [ADR 0030](adr/0030-backend-selection.md), [selection tests](../tests/core-test/backend_selection_tests.zig), [backend traces](security/evidence/3.1.0/2026-12-29/runtime.txt) | Accept | 2027-03-29 Review earlier if libxev dispatch, probing, fallback, retry bounds or introspection requirements change. |
 
 ## HTTP
 

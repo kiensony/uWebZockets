@@ -1,0 +1,83 @@
+Downstream package on 09eeed8e56bcfe65c401772f7372f23b74170b56, 2026-12-29 UTC
+
+$ (cd tests/package_consumer && zig build check -Doptimize=safe -j3 --summary line --color off)
+$ sh scripts/check_package_paths.sh -j3 --summary line --color off
+Build Summary: 18/18 steps succeeded
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build
+Zig package key
+uWebZockets-3.1.0-SD3SPG7t0gA-8gP6pObMO15row-dYgqoZjuJ4npZxjuI
+
+Compared all 306 files in the package with git archive at the candidate.
+With LC_ALL=C and the paths from build.zig.zon .paths, the list from
+git ls-files -z -- $paths | sort -z | xargs -0 sha256sum
+had SHA-256 026b7a8ed8d6afe22a308691600d8d88e8de1dc76662dc71d2f9efaf2b88ec81.
+The nine dependency trees matched the checked packages by path, mode,
+link target and regular file contents. Two empty lsquic gitlink
+directories were absent from the Zig package.
+
+The build ran twice on one CPU with isolated, initially empty local
+and global caches at the same absolute paths. --system points at the
+nine extracted dependencies. Both runs used identical source paths.
+
+$ taskset -c 3 zig build lib -Doptimize=fast -Dtarget=x86_64-linux-gnu --system "$work/pkg" --prefix "$work/out" --summary line --color off -j1
+Build Summary: 20/20 steps succeeded
+Build Summary: 20/20 steps succeeded
+Both serial offline builds agree.
+
+Archive SHA-256, equal across builds
+c087bba5aa38eb29441267a1d02ad5bc1bdc3ddbbcbeacddb3e755a0d2874559  lib/libcrypto.a
+1138ee6d963e772f1b9fed8028c6fe52b7fe49b21c7ddddc300687d8f09d4b04  lib/libdeflate.a
+c312fd739fc98a4bb6003c7aa2253d46deaf56d508ac55be7c46bf4ebca21446  lib/liblsquic.a
+bb18d0243188d0576909550324934933724e01064d83eeb0655036926824f9ba  lib/libssl.a
+88d7b700e8fc49e3cc61408dc27b56bdf1cd90e978f39e0128cb8018a6124e92  lib/libuWebZockets.a
+fed8d1b31dc99ac730f0e717e54d09cafd3498dbf1ae0af83730877986f0931d  lib/libz.a
+
+Library, object count (zig ar t), SHA-256 of concatenated objects (zig ar p)
+libcrypto.a 369 7d875798304ac33c0fe035adf7a4020ea3e50e51443888e11baa82ff8f8064b5
+libdeflate.a 11 9df54d7b12c6fc0681d7c2119bfb38d768dcd00be3b790a20b8c1c78787584a2
+liblsquic.a 86 b34affbc851f3a9c38510cc59234bbda92a2b3aded760b9c72ce79f575707d5a
+libssl.a 38 8fcad0710cc7434f96699d62d459fe125e0dc672e3ff0d709c118d883e0e7640
+libuWebZockets.a 2 8d0e830e7c2dfb73a91c87d2fcd761f021efe17ce1858eff3637947c35931707
+libz.a 11 41010b489b6d6caa082b181b5c8c59b8f32f1eba89ad15c2de04d44f9532b6c5
+
+Downstream package on b45888b6c078377b9381a7e94e5afe7b88f2493d, 2026-12-31 UTC
+
+$ (cd tests/package_consumer && zig build check -Doptimize=safe -j3 --summary line --color off)
+$ sh scripts/check_package_paths.sh -j3 --summary line --color off
+Build Summary: 18/18 steps succeeded
+Build Summary: 18/18 steps succeeded
+package .paths covers a clean downstream build
+Zig package key
+uWebZockets-3.1.0-SD3SPEzx0gBPwjn0FUGxxZx94I_rE5s03uCzBbQSXENM
+
+All 306 files from the candidate's .paths matched the unpacked
+package and git archive. This subset of inputs.sha256 has SHA-256
+cc60f5c816ece9cc70d6229498c6451203e3597f582b83d5f782b96b175172e3
+with LC_ALL=C and the same path ordering as above. The local Zig
+package tarball has SHA-256
+d36dba894f0233e4449771a50e597f0fb9e4b0d1edbcb201da3fb1015c1f7edc.
+
+Repeated the serial offline builds with new caches and the nine
+extracted dependency packages. Each pass used the same absolute paths.
+$ taskset -c 3 zig build lib -Doptimize=fast -Dtarget=x86_64-linux-gnu --system "$work/pkg" --prefix "$work/out" --summary line --color off -j1
+Build Summary: 20/20 steps succeeded
+Build Summary: 20/20 steps succeeded
+Both serial offline builds agree.
+
+The six library archives also matched byte for byte with cmp.
+Archive SHA-256, equal across builds
+a66e5dc48cb8c08f064563bdc5a41aa0397152267c8b91b4e1321912bccbdb6c  lib/libcrypto.a
+4962faad7cd775008f82b44c3db61a8b95c30f090bb5ddec128de2cfb7892e9e  lib/libdeflate.a
+abeccf756fa61d02f9c20ed509ab809d8d094a7ac3fea1ae0a71e26303fa2461  lib/liblsquic.a
+7b436ca5442c1b2f1c3bc8ecdd843fbb47ca4b14bafd33366b21eb27d7dc4b73  lib/libssl.a
+ade133ee06b332e9cb832ca8ec463c7c9830f0958b80fbecd74fc9625070c4de  lib/libuWebZockets.a
+17ea173ad6c1fbecaa5f2a668341a1d0afe3988c0e7e4039bb6b620dcde52c2f  lib/libz.a
+
+Library, object count and SHA-256 of concatenated objects
+libcrypto.a 369 debd343af05d1eb8c945884e68e37c07ed39512bfb50b73d959f07cccba13ae4
+libdeflate.a 11 1020bff1b1afa774fa669ed26ad08b5aa8e43c9d9fccefe12acc49ee4f0889f1
+liblsquic.a 86 23d81d02650c64c52a59ee2420753e0bba8f3bcf115d3f5cbaf89679b8293afe
+libssl.a 38 a56d191725679e96d0c1957d36435390a41f3e760ada87dae5b8d182f37cf429
+libuWebZockets.a 2 562d1999aec4d995f26cc6cdfbc059d0598ae3adc9a69e7c295b3b1d40f075a4
+libz.a 11 2cb610718825b148b78eab920fccef2b4b29bb691ff3744caaed584fe479b61f

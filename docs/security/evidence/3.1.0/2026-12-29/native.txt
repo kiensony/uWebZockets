@@ -1,0 +1,126 @@
+Native workflow history for impl/implement-3.1.0, 2026-12-29 UTC
+
+The workflows were dispatched on the branch and verified by commit.
+Commands are in .github/workflows/windows.yml and macos.yml at that
+commit. Run and job numbers resolve under
+https://github.com/kiensony/uWebZockets/actions/runs/<run>/job/<job>.
+Counts below are Zig test counts. The full suite includes the tests
+selected again by dedicated gates. No counts are added together.
+
+64f485ca41e87d6bca06a2d6ad59c32a2c321c33
+Windows 52471974841, job 162325586075
+  1432/1511 passed, 75 skipped, 4 failed. 51 skip messages.
+  See regressions.txt for the client IP and accept ownership failures.
+macOS 52471985557, Intel 162325616641 and arm64 162325617185
+  1436/1502 passed on each, 66 skipped. One silent setup failure
+  on each runner was counted as a skip.
+
+e7588519b028d927f7617b96694165c5ce2ee9b9
+Windows 52476017677, job 162338837297, build 162338837920
+  1436/1511 passed, 75 skipped with reasons. 10/10 IOCP retirement
+  cases and the standalone immediate failure test passed. Both jobs passed.
+macOS 52476026438, Intel 162338865616 and arm64 162338866078
+  1436/1502 passed on each, 65 skipped and 1 failed. The previously
+  silent socketpair failure now stopped both jobs at the full suite.
+
+09eeed8e56bcfe65c401772f7372f23b74170b56
+Windows 52479500738, job 162350287545, build 162350287976
+  Both jobs passed. Full suite 1436/1511 with 75 named skips.
+  IOCP retirement 10/10, immediate accept failure 1 callback, matrix
+  14/14, SQL IOCP 4/4. The short soak drained 200 cycles in 3040 ms.
+macOS 52479479931, Intel 162350221961 and arm64 162350222365
+  1437/1502 passed on each, 65 named skips. Both passed 14/14 in the
+  matrix. Intel completed 116 cycles in 3002 ms and passed every job
+  step. The arm64 short soak aborted in kqueue recvfrom. The job
+  skipped the remaining module tests. See regressions.txt.
+
+2026-12-31 UTC
+
+4d91b68947966187f4cf3bef6ed84f5e2ad2f408
+Windows 52952536997, job 163945490870, build 163945491329
+  Both jobs passed. Full suite 1437/1512 with 75 named skips,
+  IOCP retirement 10/10, immediate failure 1 callback, matrix
+  15/15, SQL IOCP 4/4. The short soak drained 208 cycles in 3041 ms.
+macOS 52952525355, Intel 163945455880 and arm64 163945456230
+  Intel passed 1438/1503 with 65 named skips, 15/15 in the matrix
+  and 112 cycles in 3118 ms. The arm64 job was cancelled in the
+  queue after 15 minutes. GitHub reported no hosted runner acquired
+  and macOS arm64 capacity constraints. No arm64 tests ran.
+  The macOS workflow conclusion was failure.
+
+SHA-256 of the downloaded job logs
+ae774e53852b06089658b1071a61c43f4f88f5e7a99395782d14b9f85ea303c5  job-163945490870.log
+9963eab9586146a354fa402083a9fec2ee8117f8bf4b249fe3fb4ea13a7bdbce  job-163945491329.log
+2516016e1ef3e74a7bd9b1796cc5a1d99bcba43f01cccbe6cc23fe6ff5272f84  job-163945455880.log
+
+b45888b6c078377b9381a7e94e5afe7b88f2493d
+Windows 52954876817, runtime 163953241444, build 163953240898
+Both jobs passed on windows-2025. Counts below include a check
+that the number of skip messages equals each summary's skip count.
+The runtime order is compile, full suite, IOCP retirement, immediate
+failure, event loop, short soak, SQL IOCP, S3, jobs, cache and MCP.
+
+Build Summary: 55/55 steps succeeded
+info: AcceptEx immediate failure cleared and closed the socket, one callback
+Build Summary: 65/65 steps succeeded; 1437/1512 tests passed (75 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+info: AcceptEx immediate failure cleared and closed the socket, one callback
+Build Summary: 3/3 steps succeeded
+Build Summary: 53/53 steps succeeded; 15/15 tests passed
+completion soak backend=iocp elapsed_ms=3039 cycles=204 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 4/4 tests passed
+Build Summary: 53/53 steps succeeded; 73/74 tests passed (1 skipped) [all skips named]
+Build Summary: 56/56 steps succeeded; 55/67 tests passed (12 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 33/33 tests passed
+Build Summary: 53/53 steps succeeded; 87/87 tests passed
+
+Test and static library compilation
+Build Summary: 55/55 steps succeeded
+Build Summary: 21/21 steps succeeded
+
+SHA-256 of the downloaded job logs
+fe859ff68d48b74fca0cb5dc936dbf1e004516ca15c9d3f1088050eb5bdcdc01  job-163953241444.log
+2a77bd07f93bea3ff096247dac26d0456a70987cf38de370c7d6b52a21256a50  job-163953240898.log
+
+macOS 52954859107, attempt 1
+Intel job 163953186091 passed on macOS 15.8.3. Its steps ran
+the full suite, the event loop, the mixed soak, the signal pipe,
+S3, jobs, cache and MCP.
+
+Build Summary: 63/63 steps succeeded; 1438/1503 tests passed (65 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 15/15 tests passed
+completion soak backend=kqueue elapsed_ms=3019 cycles=108 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 73/74 tests passed (1 skipped) [all skips named]
+Build Summary: 56/56 steps succeeded; 55/67 tests passed (12 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 33/33 tests passed
+Build Summary: 53/53 steps succeeded; 87/87 tests passed
+
+SHA-256 of the downloaded job log
+d868a9bbf6dc57c473a3b5fae41be3e5b59a2c25bfd64791d68314f1cdbbd562  job-163953186091.log
+
+The arm64 job 163953186460 was cancelled after 15 minutes without
+a runner. GitHub reported hosted macOS arm64 capacity constraints.
+Only that job was requested again.
+
+macOS 52954859107, attempt 2
+$ gh run rerun --repo kiensony/uWebZockets --job 163953186460
+arm64 job 163962093430 passed on macOS 26.7.3, image macos-26-arm64.
+The job ran the same steps as Intel. GitHub retained the successful
+Intel result under 163962094986. The workflow concluded success at
+b45888b6c078377b9381a7e94e5afe7b88f2493d.
+
+Build Summary: 63/63 steps succeeded; 1438/1503 tests passed (65 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 15/15 tests passed
+completion soak backend=kqueue elapsed_ms=3141 cycles=88 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Build Summary: 53/53 steps succeeded; 73/74 tests passed (1 skipped) [all skips named]
+Build Summary: 56/56 steps succeeded; 55/67 tests passed (12 skipped) [all skips named]
+Build Summary: 53/53 steps succeeded; 33/33 tests passed
+Build Summary: 53/53 steps succeeded; 87/87 tests passed
+
+SHA-256 of the downloaded job log
+1781cea74a7ab5ffd9d584aa8cd2bfeb1d29672eb54f15d3c80fb99682545ccb  job-163962093430.log

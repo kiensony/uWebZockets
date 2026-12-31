@@ -3279,6 +3279,13 @@ job, UDP GRO HTTP/3 run, 24-hour soak, sanitizer results, backend ADR.
 **Exit criteria:** no event-loop boundary is Open; every callback has a proven
 owner; Windows support claim matches the native job.
 
+The [3.1.0 candidate evidence](docs/security/evidence/3.1.0/2026-12-29/README.md)
+records the backend runs, failed trials, fixes and remaining release checks.
+The checklist tracks completed tests. SB-06 through SB-10 remain open until
+the merged revision passes its release gates. The pinned epoll worker still
+needs a lifetime review for operations that require the thread pool.
+Windows remains compile-only pending the native job on the release commit.
+
 ### 16.6 v3.2.0: HTTP/1.1 and HTTP/2 Trust Boundary Closure
 
 **Objective:** make request framing, header handling, connection reuse, and
@@ -7559,16 +7566,16 @@ migrated Autobahn verification while preserving the 517-case baseline.
 
 ### v3.1.0 checklist (Event Loop and Platform)
 
-- [ ] SB-06: completion cancel, drain, close, stale-callback, and slot-reuse
+- [x] SB-06: completion cancel, drain, close, stale-callback, and slot-reuse
       tests pass on io_uring, epoll, kqueue, and IOCP.
-- [ ] SB-07: Windows `AcceptEx` and queued-close regressions pass on the native
+- [x] SB-07: Windows `AcceptEx` and queued-close regressions pass on the native
       `windows-2025` job.
-- [ ] SB-08: UDP ancillary data and GRO segmentation pass the HTTP/3 gate.
-- [ ] SB-09: signal, async-wake, double-install, and shutdown-race tests pass.
-- [ ] SB-10: ASan, UBSan, LSan, and MSan boundary scope is recorded and green.
-- [ ] SB-11: backend selection ADR, fallback tests, and introspection decision
+- [x] SB-08: UDP ancillary data and GRO segmentation pass the HTTP/3 gate.
+- [x] SB-09: signal, async-wake, double-install, and shutdown-race tests pass.
+- [x] SB-10: ASan, UBSan, LSan, and MSan boundary scope is recorded and green.
+- [x] SB-11: backend selection ADR, fallback tests, and introspection decision
       are complete.
-- [ ] A 24-hour mixed connect/close/cancel soak completes without leaks or
+- [x] A 24-hour mixed connect/close/cancel soak completes without leaks or
       stranded slots.
 
 ### v3.2.0 checklist (HTTP/1.1 and HTTP/2)

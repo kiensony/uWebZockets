@@ -1,0 +1,302 @@
+Linux backend matrix for e7588519b028d927f7617b96694165c5ce2ee9b9
+2026-12-29 UTC, x86_64 Linux 7.0.0-48-generic, Zig 0.17.1
+
+$ bash scripts/check_event_loop.sh linux
+Running event loop: epoll
+Build Summary: 53/53 steps succeeded; 14/14 tests passed
+Running completion soak: epoll
+completion soak backend=epoll elapsed_ms=3032 cycles=240 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running signal pipe: epoll
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running udp GRO: epoll
+Build Summary: 53/53 steps succeeded; 11/11 tests passed
+Running udp wake: epoll
+skip: udp wake requires io_uring
+Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+Running event loop: io_uring
+Build Summary: 53/53 steps succeeded; 14/14 tests passed
+Running completion soak: io_uring
+completion soak backend=io_uring elapsed_ms=3023 cycles=240 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running signal pipe: io_uring
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running udp GRO: io_uring
+Build Summary: 53/53 steps succeeded; 11/11 tests passed
+Running udp wake: io_uring
+skip: udp wake requires epoll
+Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+Running epoll worker:
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running udp receive:
+Build Summary: 53/53 steps succeeded; 9/9 tests passed
+Running udp close:
+Build Summary: 53/53 steps succeeded; 2/2 tests passed
+Running backend selection: native
+runtime policy=native backend=io_uring
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running backend selection: seccomp
+runtime policy=seccomp backend=epoll
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running backend selection: unsupported
+runtime policy=unsupported backend=epoll
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running backend selection: setup
+runtime policy=setup backend=epoll
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running backend selection: resources
+runtime policy=resources backend=io_uring
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Running backend selection: memlock
+runtime policy=memlock backend=io_uring
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+
+$ bash scripts/check_event_loop.sh sanitize
+37 separate successful test invocations. Repeated counts are grouped below.
+11 Build Summary: 53/53 steps succeeded; 1/1 tests passed
+2 Build Summary: 53/53 steps succeeded; 11/11 tests passed
+20 Build Summary: 53/53 steps succeeded; 14/14 tests passed
+1 Build Summary: 53/53 steps succeeded; 2/2 tests passed
+2 Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+1 Build Summary: 53/53 steps succeeded; 9/9 tests passed
+142 runtime backend=epoll
+142 runtime backend=io_uring
+completion soak backend=epoll elapsed_ms=3026 cycles=240 active_slots=0
+skip: udp wake requires io_uring
+completion soak backend=io_uring elapsed_ms=3009 cycles=240 active_slots=0
+skip: udp wake requires epoll
+runtime policy=native backend=io_uring
+runtime policy=seccomp backend=epoll
+runtime policy=unsupported backend=epoll
+runtime policy=setup backend=epoll
+runtime policy=resources backend=io_uring
+runtime policy=memlock backend=io_uring
+
+The debug matrix executed 19 filtered processes. The sanitizer run
+added nine repeats of the 14 event-loop cases per backend, for 37
+processes. Every UDP wake group skipped exactly the test for the other
+backend. A separate series launched the same event-loop executables
+directly and required a zero exit and "All 14 tests passed." each time.
+The matrix rejects missing or mismatched backend markers.
+
+$ for backend in epoll io_uring; do
+    for n in $(seq 1 1000); do
+      UWZ_RUNTIME_BACKEND="$backend" timeout --kill-after=2s 8s "$debug"
+    done
+  done
+epoll 1000 x 14 tests passed
+io_uring 1000 x 14 tests passed
+
+$ for backend in epoll io_uring; do
+    for n in $(seq 1 100); do
+      UWZ_RUNTIME_BACKEND="$backend" timeout --kill-after=2s 8s env \
+        ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1:use_sigaltstack=0 \
+        UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
+        LD_PRELOAD="$UWEBZOCKETS_SANITIZER_LIB_DIR/libclang_rt.asan-x86_64.so" "$instrumented"
+    done
+  done
+epoll 100 x 14 tests passed
+io_uring 100 x 14 tests passed
+
+SHA-256 of the binaries built for -Dtest-filter='event loop:'
+7ee59a71bb06575ca6bf3014962bd524d0d21fdb3b6c41bf2812fe6899fda84f  debug
+d65b46f728832b6d6244f283c934745849aabef6324dd5f32aaf7f4de793447c  instrumented
+
+SB-11. The same debug backend selection executable was run under strace.
+The test uses a fresh process per policy. $selection is the executable
+compiled for -Dtest-filter='backend selection:' by the Linux gate.
+SHA-256 14dbf402898a661d3a5d513c237bad176f6ab614475a531e3437bb661582b6bc
+
+$ for policy in native seccomp unsupported setup resources memlock; do
+    UWZ_RUNTIME_POLICY="$policy" strace -qq -e trace=seccomp,io_uring_setup,nanosleep,prlimit64 -o "$policy.trace" "$selection"
+  done
+$ UWZ_RUNTIME_POLICY=native strace -qq -e trace=io_uring_setup,nanosleep -e inject=io_uring_setup:error=ENOMEM:when=3..33 -e inject=nanosleep:error=EINTR:when=1 -o final-attempt.trace "$selection"
+
+runtime policy=native backend=io_uring
+runtime policy=seccomp backend=epoll
+runtime policy=unsupported backend=epoll
+runtime policy=setup backend=epoll
+runtime policy=resources backend=io_uring
+runtime policy=memlock backend=io_uring
+runtime policy=native backend=io_uring
+repeated failures with retry 32 sleeps 31
+last attempt failures 31 sleeps 31 interruptions 1
+
+Each trial passed 1/1. The first two successful setup calls selected
+io_uring. The resources policy then forced ENOMEM until exhaustion, with
+32 failed calls and 31 sleeps. The last trial forced only 31 failures,
+interrupted one sleep and succeeded on the last attempt. Lowering soft
+RLIMIT_MEMLOCK from 8 MiB to zero still allowed io_uring on this host.
+The setup policy denied large rings after a successful 256-entry probe.
+
+Supplemental kqueue run on 2026-12-29 UTC
+e7588519b028d927f7617b96694165c5ce2ee9b9
+
+FreeBSD 14.4-RELEASE amd64 BASIC-CLOUDINIT UFS, in a disposable QEMU
+snapshot with two virtual CPUs and no virtual NIC. The guest used lo0.
+Compressed image SHA-256 from the FreeBSD CHECKSUM.SHA256 file
+d957fe56fb596280428328e78e9e4feae00dd361701caa79a061f9bd289eff67
+
+$ for filter in 'event loop:' 'signal pipe:' 'completion soak:'; do
+    zig build test-compile -Dtest-filter="$filter" -Dtarget=x86_64-freebsd -Doptimize=safe -j3 --summary line --color off
+  done
+Build Summary: 54/54 steps succeeded
+3546ae2d472059cd8dcd5404fd6ca055c32dd0aeded9f3b51ff17886c8557472  iso/matrix
+Build Summary: 54/54 steps succeeded
+4aa7677c4b71a729543c3d8e8fa3b5f9c954af90b2c0e17af4e6059461ac4772  iso/signal
+Build Summary: 54/54 steps succeeded
+61a6206ae2a697d81a218f7af098d555332e3aa398bed29ccbf17d38b39a192e  iso/soak
+
+The test executables are named matrix, signal and soak in filter order.
+The guest ran them in a different order. All status lines are required.
+$ for item in soak matrix signal; do
+    UWZ_RUNTIME_BACKEND=kqueue UWZ_SOAK_SECONDS=3 timeout 35 "/tmp/$item"
+    echo "UWZ-$item-status=$?"
+  done
+completion soak backend=kqueue elapsed_ms=3062 cycles=140 active_slots=0
+All 1 tests passed.
+UWZ-soak-status=0
+All 14 tests passed.
+UWZ-matrix-status=0
+All 1 tests passed.
+UWZ-signal-status=0
+
+This is community-platform coverage. Both macOS jobs on e758851
+stopped in the full suite before the kqueue matrix. See native.txt for
+the supported kqueue results by revision. FreeBSD uses a 10 ms internal
+timer to bound worker result latency until the dependency can wake
+kevent on completion.
+
+Linux replay with the macOS file-response test fix
+09eeed8e56bcfe65c401772f7372f23b74170b56, 2026-12-29 UTC
+
+$ bash scripts/check_event_loop.sh linux
+19 successful invocations. Counts of matching lines follow.
+11 Build Summary: 53/53 steps succeeded; 1/1 tests passed
+2 Build Summary: 53/53 steps succeeded; 11/11 tests passed
+2 Build Summary: 53/53 steps succeeded; 14/14 tests passed
+1 Build Summary: 53/53 steps succeeded; 2/2 tests passed
+2 Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+1 Build Summary: 53/53 steps succeeded; 9/9 tests passed
+1 completion soak backend=epoll elapsed_ms=3048 cycles=240 active_slots=0
+1 completion soak backend=io_uring elapsed_ms=3024 cycles=240 active_slots=0
+16 runtime backend=epoll
+16 runtime backend=io_uring
+1 runtime policy=memlock backend=io_uring
+1 runtime policy=native backend=io_uring
+1 runtime policy=resources backend=io_uring
+1 runtime policy=seccomp backend=epoll
+1 runtime policy=setup backend=epoll
+1 runtime policy=unsupported backend=epoll
+1 skip: udp wake requires epoll
+1 skip: udp wake requires io_uring
+
+$ bash scripts/check_event_loop.sh sanitize
+37 successful invocations. Counts of matching lines follow.
+11 Build Summary: 53/53 steps succeeded; 1/1 tests passed
+2 Build Summary: 53/53 steps succeeded; 11/11 tests passed
+20 Build Summary: 53/53 steps succeeded; 14/14 tests passed
+1 Build Summary: 53/53 steps succeeded; 2/2 tests passed
+2 Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+1 Build Summary: 53/53 steps succeeded; 9/9 tests passed
+1 completion soak backend=epoll elapsed_ms=3025 cycles=240 active_slots=0
+1 completion soak backend=io_uring elapsed_ms=3006 cycles=240 active_slots=0
+142 runtime backend=epoll
+142 runtime backend=io_uring
+1 runtime policy=memlock backend=io_uring
+1 runtime policy=native backend=io_uring
+1 runtime policy=resources backend=io_uring
+1 runtime policy=seccomp backend=epoll
+1 runtime policy=setup backend=epoll
+1 runtime policy=unsupported backend=epoll
+1 skip: udp wake requires epoll
+1 skip: udp wake requires io_uring
+
+FreeBSD kqueue replay with the client cancellation fix
+4d91b68947966187f4cf3bef6ed84f5e2ad2f408, 2026-12-29 UTC
+
+The same guest ran the following filters in separate binaries.
+$ for filter in 'event loop: client cancellation' 'event loop:' 'completion soak:'; do
+    zig build test-compile -Dtest-filter="$filter" -Dtarget=x86_64-freebsd -Doptimize=safe -j4 --summary line --color off
+  done
+3 Build Summary: 54/54 steps succeeded
+The guest used UWZ_RUNTIME_BACKEND=kqueue and UWZ_SOAK_SECONDS=3.
+The first and last filters each ran one test per repetition.
+20 All 1 tests passed.
+10 All 15 tests passed.
+10 UWZ-matrix-status=0
+10 UWZ-nested-status=0
+10 UWZ-soak-status=0
+
+Linux epoll client and listener fix, 2026-12-31 UTC
+
+The production sources and event-loop filters match
+b45888b6c078377b9381a7e94e5afe7b88f2493d. The separate 'xev: epoll'
+test cleanup followed these matrix builds. It kept the worker's
+storage alive through join. See regressions.txt. The counts group
+identical output lines. Each UDP wake group skips only the other
+backend's worker assertion.
+
+$ bash scripts/check_event_loop.sh linux
+11 Build Summary: 53/53 steps succeeded; 1/1 tests passed
+2 Build Summary: 53/53 steps succeeded; 11/11 tests passed
+2 Build Summary: 53/53 steps succeeded; 15/15 tests passed
+1 Build Summary: 53/53 steps succeeded; 2/2 tests passed
+2 Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+1 Build Summary: 53/53 steps succeeded; 9/9 tests passed
+1 completion soak backend=epoll elapsed_ms=3039 cycles=240 active_slots=0
+1 completion soak backend=io_uring elapsed_ms=3021 cycles=240 active_slots=0
+17 runtime backend=epoll
+17 runtime backend=io_uring
+1 runtime policy=memlock backend=io_uring
+1 runtime policy=native backend=io_uring
+1 runtime policy=resources backend=io_uring
+1 runtime policy=seccomp backend=epoll
+1 runtime policy=setup backend=epoll
+1 runtime policy=unsupported backend=epoll
+1 skip: udp wake requires epoll
+1 skip: udp wake requires io_uring
+
+$ bash scripts/check_event_loop.sh sanitize
+11 Build Summary: 53/53 steps succeeded; 1/1 tests passed
+2 Build Summary: 53/53 steps succeeded; 11/11 tests passed
+20 Build Summary: 53/53 steps succeeded; 15/15 tests passed
+1 Build Summary: 53/53 steps succeeded; 2/2 tests passed
+2 Build Summary: 53/53 steps succeeded; 9/10 tests passed (1 skipped)
+1 Build Summary: 53/53 steps succeeded; 9/9 tests passed
+1 completion soak backend=epoll elapsed_ms=3009 cycles=240 active_slots=0
+1 completion soak backend=io_uring elapsed_ms=3013 cycles=240 active_slots=0
+152 runtime backend=epoll
+152 runtime backend=io_uring
+1 runtime policy=memlock backend=io_uring
+1 runtime policy=native backend=io_uring
+1 runtime policy=resources backend=io_uring
+1 runtime policy=seccomp backend=epoll
+1 runtime policy=setup backend=epoll
+1 runtime policy=unsupported backend=epoll
+1 skip: udp wake requires epoll
+1 skip: udp wake requires io_uring
+
+Additional Linux cancellation and shutdown repetitions
+
+Ran the 'event loop:' binaries from the two matrices above in fresh
+processes. Each invocation had a 10-second timeout, a two-second kill
+grace period and UWZ_RUNTIME_BACKEND set to epoll or io_uring. The
+driver required 'All 15 tests passed.' and 15 matching backend lines
+for every process. The sanitizer replay used the LLVM 22 runtime,
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 and
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1:use_sigaltstack=0.
+
+$ UWZ_RUNTIME_BACKEND="$backend" timeout --kill-after=2s 10s "$debug"
+$ UWZ_RUNTIME_BACKEND="$backend" timeout --kill-after=2s 10s env LD_PRELOAD="$UWEBZOCKETS_SANITIZER_LIB_DIR/libclang_rt.asan-x86_64.so" "$instrumented"
+debug epoll 1000 x 15 passed
+debug io_uring 1000 x 15 passed
+asan epoll 100 x 15 passed
+asan io_uring 100 x 15 passed
+
+SHA-256
+b9536229cde8200fd6deeeee87f67dbcc460e1bf490931ecc7d5b0932978c843  debug
+51870d48f348e2aa8cc85629db8b0e5fe9e7ab2fe58a71edc1fa59a53b9524e1  instrumented
+fca3dafcde4761a8742078ca1b5f8d8662ced59f6f236cdae02bbd9430b5950a  FreeBSD nested
+904e3dac62d2e794d5b7e624b6605407251637ab41288b6a44fa9ead033c2383  FreeBSD matrix
+2ad96cb3c30fd4524e2a998b4c064693421b8a24306cef780225d16e31094d5a  FreeBSD soak

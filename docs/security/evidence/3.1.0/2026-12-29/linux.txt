@@ -1,0 +1,205 @@
+Linux runtime checks for e7588519b028d927f7617b96694165c5ce2ee9b9
+2026-12-29 UTC, x86_64 Linux 7.0.0-48-generic, Zig 0.17.1
+
+Output excerpts omit timestamps, compilation steps, local paths and routine stderr.
+The staged source before the commit and the pushed source agreed. The convention
+check for bare skips was added after the initial debug build. Each general test
+invocation used a new build ID to force execution.
+
+$ zig build test --summary all --test-timeout 120s --color off -j4 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test -Dsanitize=true -Doptimize=safe --summary all --test-timeout 120s --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+
+Both ran with the following named skips.
+skip: JWKS auth route requires -Djwt=true and -Dsessions=true
+skip: JWKS counters require -Dmetrics=true and -Djwt=true
+skip: JWKS endpoint validation requires -Djwt=true
+skip: JWKS loopback refresh requires -Djwt=true
+skip: TCP nested submit requires kqueue
+skip: UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run
+skip: UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run
+skip: UDP receive retirement requires Windows IOCP
+skip: blocking client spans require -Dtrace=true and -Dmetrics=true
+skip: client cancellation spans require -Dtrace=true
+skip: client connect deadline requires Windows IOCP
+skip: client connection refusal requires Windows IOCP
+skip: client propagation headers require -Dtrace=true
+skip: client receive cancellation requires Windows IOCP
+skip: client span propagation requires -Dtrace=true
+skip: client trace entropy check requires -Dtrace=true
+skip: client write deadline requires Windows IOCP
+skip: streamed client byte counts require -Dtrace=true
+
+$ MSAN_OPTIONS=halt_on_error=1:track_origins=2 zig build msan -Dmemory-sanitize=true -Doptimize=safe --summary all --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 17/17 steps succeeded
++- run exe msan_smoke success 5ms
+
+MSan scope is the C smoke calling BoringSSL, libdeflate, zlib and lsquic.
+The Linux sanitizer jobs used the LLVM 22 compiler-rt directory through
+UWEBZOCKETS_SANITIZER_LIB_DIR. ASan and UBSan instrumented the C/C++ graph
+and C shim. Leak detection covered intercepted allocations. The Zig side
+used safe mode and the test allocator.
+
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test -Dsanitize=true -Doptimize=safe --summary all --test-timeout 120s --color off -j3 -Dsessions=true -Djwt=true -Dtrace=true -Ds3=true -Dcache=true -Dmcp=true --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+skip: MinIO integration requires the disposable server from scripts/test_minio.sh
+skip: client receive cancellation requires Windows IOCP
+skip: client connection refusal requires Windows IOCP
+skip: client connect deadline requires Windows IOCP
+skip: client write deadline requires Windows IOCP
+skip: TCP nested submit requires kqueue
+skip: UDP receive retirement requires Windows IOCP
+skip: UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run
+skip: UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run
+Build Summary: 63/63 steps succeeded; 1749/1758 tests passed (9 skipped)
+
+The MinIO case was exercised separately using the repository fixture and
+a local build of github.com/minio/minio at 9e49d5e7a648.
+MinIO executable SHA-256
+bf95e0265c017373dfe17c6407ab13d4ac9dfc4910872c9fa6c1b7eab6b7b969
+$ UWZ_MINIO_BIN="$minio" sh scripts/test_minio.sh -j3 --color off
+MinIO HTTPS integration passed for all ten operations, presigned GET and PUT, and both examples.
+
+$ zig build install rolling-example -Doptimize=safe --summary line --color off -j4 -p "$prefix"
+Build Summary: 56/56 steps succeeded
+$ /usr/bin/python3 -B scripts/check_rolling_restart.py "$prefix/bin/rolling_server"
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.000s
+
+2026-12-29 UTC, working tree for 09eeed8e56bcfe65c401772f7372f23b74170b56
+All code and tests include the macOS socketpair change. Only changelog
+wording changed between testing and commit. The same 18 skips apply.
+
+$ zig build test --summary all --test-timeout 120s --color off -j4 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test -Dsanitize=true -Doptimize=safe --summary all --test-timeout 120s --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+
+The same revision was cloned locally into an empty directory with
+the pinned h1spec checkout. The new local and global Zig caches started
+empty. The nine source trees were passed to --system. Release metadata
+and the security boundary checks passed. The status was clean afterwards.
+Both runs printed the same 18 skip messages.
+
+$ zig build test --system "$pins" --color off -j4 --summary line --test-timeout 120s
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+$ zig build test --system "$pins" --color off -j4 --summary line --test-timeout 120s -Dsanitize=true -Doptimize=safe
+Build Summary: 63/63 steps succeeded; 1484/1502 tests passed (18 skipped)
+
+Disposable PostgreSQL service on the host loopback
+$ sh scripts/test_sql.sh -Dsessions=true -Djwt=true -Dtrace=true -Djobs=true -Ds3=true -j3 --color off --summary line --test-timeout 120s --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+SQL integration image: postgres@sha256:f4c66b820c6f974249089d3d16d86a3698eae11e8746eb6644b2271031e91232
+17.11 (Debian 17.11-1.pgdg13+2)
+skip: MinIO integration requires the disposable server from scripts/test_minio.sh
+skip: client receive cancellation requires Windows IOCP
+skip: client connection refusal requires Windows IOCP
+skip: client connect deadline requires Windows IOCP
+skip: client write deadline requires Windows IOCP
+skip: TCP nested submit requires kqueue
+skip: UDP receive retirement requires Windows IOCP
+skip: UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run
+skip: UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run
+Build Summary: 66/66 steps succeeded; 1807/1816 tests passed (9 skipped)
+Build Summary: 21/21 steps succeeded
+PostgreSQL jobs example verified over TLS
+Build Summary: 21/21 steps succeeded
+PostgreSQL order and receipt commit and rollback verified over TLS
+
+Linux tests repeated on the source for b45888b6c078377b9381a7e94e5afe7b88f2493d
+2026-12-31 UTC, same host, compiler and LLVM runtimes
+
+The final debug and instrumented runs include the change to retain
+the positive linger test's fixtures until the pool joins. Both gave
+the same 18 named skips listed above for the default feature set.
+
+$ zig build test --summary all --test-timeout 120s --color off -j4 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1485/1503 tests passed (18 skipped)
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test -Dsanitize=true -Doptimize=safe --summary all --test-timeout 120s --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 63/63 steps succeeded; 1485/1503 tests passed (18 skipped)
+$ MSAN_OPTIONS=halt_on_error=1:track_origins=2 zig build msan -Dmemory-sanitize=true -Doptimize=safe --summary all --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 17/17 steps succeeded
++- run exe msan_smoke success 8ms
+
+Optional modules, b45888b6c078377b9381a7e94e5afe7b88f2493d
+
+$ sh scripts/check_module_matrix.sh -j3
+Build Summary: 117/117 steps succeeded; 1843/1900 tests passed (57 skipped)
++- run test 1829 pass, 57 skip (1886 total) 46s MaxRSS:1G
++- run test proto_tests cached
++- run test grpc_tests 14 pass (14 total) 68ms MaxRSS:18M
+Enabled and disabled module symbols and C exports verified
+SQLite HTTP create, read, update and delete passed
+HTTPS JWT login, session refresh, CSRF protection and logout passed
+MCP HTTP, sessions, tools, SSE, cancellation, shutdown and redaction passed
+prometheus_client.parser validated 126 series
+prometheus_client.openmetrics.parser validated 126 series
+Dashboard validated 26 delivered and 0 pending spans
+JSON access logs and exported spans agree after graceful shutdown
+package .paths covers a clean downstream build
+Module matrix passed
+The Python checks used prometheus_client. Skip reasons grouped by count
+1 skip: MinIO integration requires the disposable server from scripts/test_minio.sh
+4 skip: SQL integration requires UWZ_SQL_TEST_CA_PATH
+1 skip: SQL integration requires UWZ_SQL_TEST_CJK_PASSWORD
+42 skip: SQL integration requires UWZ_SQL_TEST_PASSWORD
+1 skip: SQL integration requires UWZ_SQL_TEST_UNICODE_PASSWORD
+1 skip: TCP nested submit requires kqueue
+1 skip: UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run
+1 skip: UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run
+1 skip: UDP receive retirement requires Windows IOCP
+1 skip: client connect deadline requires Windows IOCP
+1 skip: client connection refusal requires Windows IOCP
+1 skip: client receive cancellation requires Windows IOCP
+1 skip: client write deadline requires Windows IOCP
+
+The module command reused the Protobuf result. A separate run with
+a fresh build ID executed that suite.
+$ zig build test-proto -Dsql=true -Dsqlite=true -Djobs=true -Ds3=true -Dcache=true -Dsessions=true -Djwt=true -Dgrpc=true -Dmcp=true -Dmetrics=true -Dtrace=true --summary line --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Build Summary: 3/3 steps succeeded; 14/14 tests passed
+
+The isolated MinIO check used the verified executable above.
+$ UWZ_MINIO_BIN="$minio" sh scripts/test_minio.sh -j3 --color off
+MinIO HTTPS integration passed for all ten operations, presigned GET and PUT, and both examples.
+
+SQL with a disposable PostgreSQL server on the same revision
+$ sh scripts/test_sql.sh -Dsessions=true -Djwt=true -Dtrace=true -Djobs=true -Ds3=true -j3 --color off --summary line --test-timeout 120s --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+SQL integration image: postgres@sha256:f4c66b820c6f974249089d3d16d86a3698eae11e8746eb6644b2271031e91232
+17.11 (Debian 17.11-1.pgdg13+2)
+skip: MinIO integration requires the disposable server from scripts/test_minio.sh
+skip: client receive cancellation requires Windows IOCP
+skip: client connection refusal requires Windows IOCP
+skip: client connect deadline requires Windows IOCP
+skip: client write deadline requires Windows IOCP
+skip: TCP nested submit requires kqueue
+skip: UDP receive retirement requires Windows IOCP
+skip: UDP descriptor check requires an isolated UWZ_UDP_WAKE_BACKEND run
+skip: UDP close worker requires an isolated UWZ_UDP_WAKE_BACKEND run
+Build Summary: 66/66 steps succeeded; 1808/1817 tests passed (9 skipped)
+Build Summary: 21/21 steps succeeded
+PostgreSQL jobs example verified over TLS
+Build Summary: 21/21 steps succeeded
+PostgreSQL order and receipt commit and rollback verified over TLS
+
+Clean checkout, b45888b6c078377b9381a7e94e5afe7b88f2493d
+
+A fresh shallow local clone of the branch and the pinned h1spec
+submodule matched all 369 files in inputs.sha256. The two commands
+below used empty local and global caches at the start of this checkout.
+The --system path supplied nine unpacked packages. The h1spec checkout
+was 5bb6be495c8e23e990fd9758add91762ce410a68. Both runs reported
+the same 18 skip reasons as the main checkout. git status --porcelain
+was empty after the runs.
+
+$ sh scripts/check_release_version.sh
+$ sh scripts/check_security_boundaries.sh
+$ zig build test --system "$pins" --color off -j4 --summary line --test-timeout 120s
+Build Summary: 63/63 steps succeeded; 1485/1503 tests passed (18 skipped)
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test --system "$pins" --color off -j4 --summary line --test-timeout 120s -Dsanitize=true -Doptimize=safe
+Build Summary: 63/63 steps succeeded; 1485/1503 tests passed (18 skipped)

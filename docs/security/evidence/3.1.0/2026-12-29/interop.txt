@@ -1,0 +1,148 @@
+Linux protocol and restart checks, 2026-12-29 UTC
+Server build e7588519b028d927f7617b96694165c5ce2ee9b9, Zig 0.17.1
+The first section records this revision. The final section repeats
+the HTTP/3 and restart checks after the subsequent runtime fixes.
+
+$ zig build install rolling-example -Doptimize=safe --summary line --color off -j4 -p "$prefix"
+Build Summary: 56/56 steps succeeded
+$ zig build autobahn-verify -Doptimize=safe --summary line --color off -p "$prefix" -j2
+Build Summary: 3/3 steps succeeded
+
+SHA-256
+1d97ecaf9e6bbb2a99e991caaf64ba9d62bf98759e8ef9938b9005855772b017  deno
+d1c856e4e6669eec39b4aeb745040efd3b20172b7b0380be0e4db6a71a38a89d  autobahn_server
+d1375031b9251ae78a43252d7252052f9f9aa953555d346253b64ae69207d33b  h1spec
+9f9aee644b5bc5e3dcd6e8a01fe719090d888c5b2a77221860e46d426a1ff5f9  rolling_server
+39448b4e6607912041a490ec11252468d75811f0ff1832bb691b1e454a4f2c7f  http3_server
+
+SB-08. HTTP/3 with receive GRO
+
+The server and both clients used loopback in an isolated container
+with no external network. The Nix runtime and client closure were
+mounted locally. The commands below use the server binary and output
+directory inside the container.
+Image nixos/nix@sha256:29fc5fe207f159ceb0143c25c19c774062fee02ce5eda118f3067547b3054894
+Client closure SHA-256
+d19bcc06fc3af1e700579a614e8c150dd2bd6a76ec5e0a37b47339bb5d6e1331
+
+$ export HTTP3_SERVER_BIN=/project/http3_server HTTP3_ARTIFACT_DIR=/out
+$ export HTTP3_SERVER_LIBRARY_PATH=/nix/store/m07h00fl6538s4gavrp66a20ka4hg7fy-glibc-2.42-67/lib
+$ export HTTP3_SERVER_DYNAMIC_LINKER="$HTTP3_SERVER_LIBRARY_PATH/ld-linux-x86-64.so.2"
+$ bash /project/scripts/http3_compliance/run.sh
+curl 8.21.0 (x86_64-pc-linux-gnu) libcurl/8.21.0 OpenSSL/3.6.3 zlib/1.3.2 brotli/1.2.0 zstd/1.5.7 libidn2/2.3.8 libpsl/0.21.5 libssh2/1.11.1 nghttp2/1.69.0 ngtcp2/1.22.1 nghttp3/1.15.0 mit-krb5/1.22.2
+aioquic 1.3.0
+receive_udp_gro=enabled
+gro_batches=6167
+HTTP/3 cross-implementation compliance passed
+
+The counter increments when a validated GRO batch enters dispatch.
+The curl upload negotiated HTTP/3. The server returned status 200
+and a nine-byte response containing the decimal count 104857600.
+RSS figures are the before and after samples from /proc.
+rss_before_kib=111184
+rss_after_kib=111296
+rss_growth_kib=112
+rss_bound_kib=65536
+
+aioquic completed 1024 sustained requests with no errors or incomplete
+requests. Each malformed request and the oversized QPACK case received
+a stream reset with code 270. Their siblings returned 200. The separate
+300-request rejection run rejected all 300, then a fresh connection
+succeeded. The trace reducer matched each outcome to a request stream.
+
+$ jq -se --slurpfile expected scripts/http3_compliance/expectations.json -f scripts/http3_compliance/qlog.jq "$trace"
+{
+  "responses": 1031,
+  "rejected": 304,
+  "packet_losses": 1,
+  "packet_drops": 1
+}
+
+The trace contained one key_unavailable drop and one reported 1-RTT
+loss (packet 3). Replaying it matched the saved summary. Removing the
+stream ID from the parsed response for stream 0, or changing the reset
+for stream 4104 to stream 0, failed the one-outcome-per-stream check.
+
+SHA-256
+4810fe541f2d0025b1b86acde63d76ec413a8fa8511561aa40244f6a29323e81  received-release.qlog
+573817438d3cb61fc052f57257cfd52ef398c01e767daee103cc17db8f84bf22  qlog-summary.json
+052c21b17e73fe27cf80570377917833e1a0433e91a17c3c17a8e5f48ed7f533  aioquic_results.json
+
+SB-09 and SB-11. Signal-driven handoff
+
+$ strace -f -e trace=io_uring_setup,epoll_create1 -o default.trace /usr/bin/python3 -B scripts/check_rolling_restart.py "$prefix/bin/rolling_server"
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.001s
+$ strace -f -e trace=io_uring_setup,epoll_create1 -e inject=io_uring_setup:error=ENOSYS -o fallback.trace /usr/bin/python3 -B scripts/check_rolling_restart.py "$prefix/bin/rolling_server"
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.001s
+confirmed io_uring and epoll fallback
+
+Additional HTTP/1 and WebSocket checks
+
+The h1spec submodule at 5bb6be495c8e23e990fd9758add91762ce410a68
+and Deno 2.9.4 used a fresh loopback-only container running bin/h1spec.
+$ deno run --allow-net=127.0.0.1:8000 http_test.ts 127.0.0.1 8000
+33 out of 33 tests passed.
+
+Each of the 13 Autobahn batches started a fresh bin/autobahn_server
+and connected to ws://127.0.0.1:9001 with agent uWebZockets and no
+excluded cases. Case selectors match .github/workflows/autobahn_compliance.yml.
+Image crossbario/autobahn-testsuite:0.8.2@sha256:519915fb568b04c9383f70a1c405ae3ff44ab9e35835b085239c258b6fac3074
+$ wstest --mode fuzzingclient --spec /reports/config.json
+$ "$prefix/bin/autobahn_verify" --output "$reports/servers/index.json" "$reports/base/servers/index.json" "$reports"/compression_*/servers/index.json
+info(autobahn_verify): 517 / 517 cases match the baseline
+info(autobahn_verify): protocol: 514 OK, 3 INFORMATIONAL; close: 514 OK, 3 INFORMATIONAL
+Merged index SHA-256
+79a89d8fbc6f331d9d25bfb892fae5fc3d4dc1ca8bdef2f5fdb2614146be131f
+
+Linux replay at b45888b6c078377b9381a7e94e5afe7b88f2493d, 2026-12-31 UTC
+
+$ zig build install rolling-example -Doptimize=safe --summary line --color off -j4 -p "$prefix"
+Build Summary: 56/56 steps succeeded
+f259bbd5c3e6efb058586b1dd0173657bc165ab735a308c76345161ece8562e8  rolling_server
+aff30d77794c5dbc9e5de0bcfb9e3d9f09f2e0cb791fd531e7f3c62519ee9a9b  http3_server
+
+SB-08 used the same pinned image, client closure and isolated network
+as above. The server ran the pushed source.
+$ bash /project/scripts/http3_compliance/run.sh
+receive_udp_gro=enabled
+gro_batches=6172
+HTTP/3 cross-implementation compliance passed
+HTTP/3 returned status 200 and a byte count of 104857600.
+rss_before_kib=111080
+rss_after_kib=111148
+rss_growth_kib=68
+rss_bound_kib=65536
+
+aioquic completed 1024/1024 sustained requests with no errors. Each
+of the three invalid header cases and the oversized QPACK case reset
+its stream with code 270. All four siblings returned 200. The separate
+300-request run rejected all 300. The health check and fresh connection
+both returned 200. Qlog summary
+{
+  "responses": 1031,
+  "rejected": 304,
+  "packet_losses": 1,
+  "packet_drops": 1
+}
+
+SHA-256
+3d8793c8f46c138a4e33e4b376960187534878c9e052c47fcfae613702b2c4ad  gro.log
+1eac1e5bda7cc671e520caf4adaff4393831c4bb69678a247c0dbce8ccfb3f1f  aioquic_results.json
+2301d2e3f0df4c458d5e73e7987b2e7bbc14b1734c8e98b766925ca28d837f95  upload.rss
+573817438d3cb61fc052f57257cfd52ef398c01e767daee103cc17db8f84bf22  qlog-summary.json
+
+$ /usr/bin/python3 -B scripts/check_rolling_restart.py "$prefix/bin/rolling_server"
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.000s
+
+$ strace -f -e trace=io_uring_setup,epoll_create1 -e inject=io_uring_setup:error=ENOSYS -o fallback.trace /usr/bin/python3 -B scripts/check_rolling_restart.py "$prefix/bin/rolling_server"
+SO_REUSEPORT passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+LISTEN_FDS passed 64 startup requests, 216 handoff requests across 12 clients, 8 preconnected clients, 24 uploads, 2 HTTP/2 streams and 16 WebSockets without retries
+TLS handshakes passed and the unresponsive peer was closed after 2.000s
+The trace contained eight failed io_uring_setup calls with ENOSYS
+and 14 successful epoll_create1 calls.

@@ -130,5 +130,6 @@ used Zig 0.17.1 with read-only repository contents.
 
 FreeBSD replay used a network-isolated QEMU guest running FreeBSD 14.4
 amd64 with loopback enabled. Windows replay used Wine 10 on Linux.
-Only the fork ran in the linked hosted jobs. Native downstream Windows
-verification on the release commit remains required for SB-07.
+The hosted jobs above tested the fork. The separate
+[native downstream jobs](README.md#native-platforms) tested the 3.1.0
+candidate. SB-07 still requires Windows verification on the release commit.

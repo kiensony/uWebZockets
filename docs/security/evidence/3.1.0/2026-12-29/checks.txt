@@ -1,0 +1,121 @@
+Repository checks at e7588519b028d927f7617b96694165c5ce2ee9b9, 2026-12-29 UTC
+Local filenames, compile progress and routine diagnostics omitted.
+
+$ zig fmt src builds examples tests fuzz
+$ zig fmt --check build.zig build.zig.zon builds src examples tests fuzz
+$ sh scripts/check_conventions.sh
+$ sh scripts/check_protocol_imports.sh
+info(protocol_imports): core sources have no Protobuf or gRPC imports
+info(protocol_imports): Protobuf sources are standalone
+$ sh scripts/check_release_version.sh
+release metadata matches 3.1.0
+$ sh scripts/check_release_version.sh 3.1.0
+release metadata matches 3.1.0
+$ sh scripts/check_security_boundaries.sh
+64 security boundaries and policy links verified
+security inventory: four dependency views and source SBOM agree
+$ /usr/bin/python3 -B scripts/test_security_boundaries.py
+Ran 10 tests in 1.103s
+OK
+$ /usr/bin/python3 -B scripts/actions_inventory_complete.py
+actions_inventory_complete: 71 external uses checked
+$ /usr/bin/python3 -B scripts/publish_requires_native_runtimes.py
+publish_requires_native_runtimes: Windows and macOS required
+$ /usr/bin/python3 -B scripts/test_publish_requires_native_runtimes.py
+rejected 5 invalid native triggers
+rejected 8 invalid native commands
+rejected 10 invalid Windows SQL IOCP steps
+publish_requires_native_runtimes: Windows and macOS required
+$ /usr/bin/python3 -B scripts/test_publish_requires_verified_annotated_tag.py
+metadata routing and 34 offline publication fixtures passed
+$ sh scripts/check_docs.sh
+markdown documentation links resolve
+$ sh scripts/check_dependency_forks.sh --offline
+libxev pin is a full fork commit and all four views agree
+lsquic pin is a full fork commit and all four views agree
+h1spec submodule is a full fork commit with no local patch
+$ sh scripts/test_libxev_fork.sh
+libxev pin is a full fork commit and all four views agree
+libxev offline rejection checks passed
+$ bash scripts/test_event_loop.sh
+Event-loop gate fixtures passed
+$ bash scripts/http3_compliance/test_qlog.sh
+HTTP/3 qlog fixtures passed
+$ git diff --cached --check
+$ git diff --check
+
+Safe test compilation, native x86_64 Linux, MinGW and macOS arm64
+$ zig build test-compile -Doptimize=safe --summary line --color off -j4
+Build Summary: 54/54 steps succeeded
+$ zig build test-compile -Doptimize=safe --summary line --color off -j4 -Dtarget=x86_64-windows-gnu
+Build Summary: 55/55 steps succeeded
+$ zig build test-compile -Doptimize=safe --summary line --color off -j4 -Dtarget=aarch64-macos
+Build Summary: 54/54 steps succeeded
+
+Bounded Smith run, object checks and native library build
+$ zig build fuzz --fuzz=100K -Doptimize=safe -j3 --summary line --color off
+Build Summary: 44/44 steps succeeded; 11/11 tests passed
+$ zig build oss-fuzz-smoke -Doptimize=safe -j3 --summary line --color off
+Build Summary: 34/34 steps succeeded
+$ zig build oss-fuzz-objects -Doptimize=safe -j3 --summary line --color off
+non-empty fuzzer counter sections present in 16 object(s)
+Build Summary: 35/35 steps succeeded
+$ zig build lib -Doptimize=fast -j3 --summary line --color off -p "$prefix"
+Build Summary: 21/21 steps succeeded
+
+Dependency validation
+
+$ sh scripts/check_dependency_forks.sh
+libxev mirror matches reviewed sync 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic mirror matches reviewed sync 9bb324434ca2a1c3d48501ee9549404b2dfbcf37
+lsquic pin is a full fork commit and all four views agree
+h1spec mirror matches reviewed sync f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+$ sh scripts/check_h1spec_fork.sh --exact-mirrors
+h1spec mirror matches upstream at f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+$ sh scripts/check_dependency_forks.sh --exact-mirrors
+libxev mirror matches upstream at 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic upstream advanced to db692e8581d4a63a534a80bf8834648b2c6ee57d; sync the mirror, review, and update scripts/dependency_mirrors.env
+The exact check failed. The lsquic mirror is still at the reviewed
+revision. The upstream change requires a separate sync and review.
+No mirror, fork or local pin changed during this work.
+
+$ bash scripts/check_dependency_archives.sh --local "$archive_root"
+tachyon 87e80489c6bca92c3892c7d834b13c8b35db4c18 e51c5302d60bbe0c5bea0158136634b8ad884cda
+libxev a8090ddf385af40c05c1d24c202646eaeed23ec8 2d35a03d0e892468dcfd5bd3b8ed0016a49f762b
+lsquic 8882961f65a9dfa06f187b54ad85a63ed57ae326 7651d79c8cffdaacfa0767238231e6e54f9da02f
+ls-hpack fda48e02491d865cce00612be8cc10c2622b8e55 4749aa0b0c99ffae62f0fc2c47b6f9677f8b3061
+ls-qpack 91567706c41c0d97ab8dc576873ecd472d7869fa 0ba914231797bab7fdb3f3a3baea35b4ecebe394
+h1spec 5bb6be495c8e23e990fd9758add91762ce410a68 74cde82dde73c353d40b3bae440295288b71ea09
+archive_sha256=45973626af2db1172f1722470facf2ad8849935bbfa61dab150da2f62720139c
+The six-row digest covers name, revision and tree. The digest of the
+file including the archive_sha256 line matches the 3.0.0 record.
+72f9fcb09c27d5d4169cc289100cea41a638badb54bc233111eb352ca3102b65  archives1.log
+
+Repeat checks on the code staged for b45888b6c078377b9381a7e94e5afe7b88f2493d
+2026-12-31 UTC
+
+The formatting, repository, metadata, publication, documentation,
+fork, event-loop, qlog and diff checks listed above all passed.
+The full debug and sanitizer results are in linux.txt.
+
+$ sh scripts/check_dependency_forks.sh
+libxev mirror matches reviewed sync 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic mirror matches reviewed sync 9bb324434ca2a1c3d48501ee9549404b2dfbcf37
+lsquic pin is a full fork commit and all four views agree
+h1spec mirror matches reviewed sync f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+$ sh scripts/check_h1spec_fork.sh --exact-mirrors
+h1spec mirror matches upstream at f0a5650a20c575fbea0f7179a3a9cfa50f20ba6e
+h1spec submodule is a full fork commit with no local patch
+$ sh scripts/check_dependency_forks.sh --exact-mirrors
+libxev mirror matches upstream at 451a2bc03644c2b70fb28a808313d12989bfa8e3
+libxev pin is a full fork commit and all four views agree
+lsquic upstream advanced to c2cec6d18608432039ff414d503edca9326a3cc1; sync the mirror, review, and update scripts/dependency_mirrors.env
+
+The last check is still red. The reviewed mirror and the source pin
+remain unchanged. An upstream sync requires its own fork review.

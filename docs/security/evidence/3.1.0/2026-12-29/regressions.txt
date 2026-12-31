@@ -1,0 +1,164 @@
+Regression observations from development on 2026-12-29 UTC
+
+Run the filters below with zig build test-unit -Dtest-filter="$filter"
+and a fresh process per backend, or replay the complete checked-in gates.
+This records failing inputs and outcomes during development. File paths
+are relative to the checkout. Native runs and the corresponding commits
+are in README.md and native.txt.
+
+SB-06 and SB-09
+
+* tests/core-test/wakeup_tests.zig, filter 'event loop: wake matrix:'
+  A standalone preallocated notifier failed the probe.posted assertion.
+  Attaching to a running or stopped app returned success when the caller
+  expected error.ApplicationUnavailable. Early attachment replaced the
+  existing descriptor (expected 5, found 6). The fixed tests preserve
+  the notifier and check publication, outstanding borrows and late posts.
+  A duplicate wait on epoll reported success instead of
+  error.FileDescriptorAlreadyPresentInSet. With a listener still active
+  the first correction timed out after 6.006 s. Wake the loop's own
+  eventfd when registration queues cancellations during epoll submission.
+  The case now returns the registration error after draining the listener.
+
+* tests/core-test/signal_tests.zig, filters 'signal pipe:' and
+  'event loop: signal matrix:'
+  With the self-pipe full, the handler left errno at 11 instead of the
+  caller's 33. Under Wine a suspended console sender triggered
+  ConsolePostOutlivedStop. After the fix the POSIX handler restores errno,
+  and stop retires the last sender even inside the Windows callback.
+
+* tests/core-test/completion_tests.zig, filter 'epoll worker:'
+  A notification in flight left a sleeping worker blocked at shutdown.
+  The probe reached error.WorkerStranded after two seconds. Waking all
+  idle waiters after shutdown publication passed on both Linux matrices.
+
+* FreeBSD 14.4, filters 'completion soak:' and 'event loop:'
+  The guest returned status 124 on two runs with worker results pending.
+  A timer bounded the wait. The separate first-submit test then returned
+  status 1 because the intrusive worker queue was still uninitialized.
+  Bootstrapping the queue before submit passed with no user callbacks
+  during setup. See the guest replay in runtime.txt.
+
+SB-07
+
+* Native Windows 64f485ca41e87d6bca06a2d6ad59c32a2c321c33
+  The full suite failed four tests. The HTTP/1 instrumentation test missed
+  the loopback peer in client_ip. The rearm test could not inspect either
+  new socket with getsockname. Two cancellations also used that probe on
+  sockets that had never been bound. The fixed rearm case checks local
+  and peer addresses on both sockets. For unbound handles, the before
+  check must succeed and the after check must give ERROR_INVALID_HANDLE.
+  A control retaining the internal handle failed with AcceptSocketRetained.
+
+* Supplemental error-path check on a disposable Windows build under Wine
+  A temporary test seeded accept_fail_streak at 32 and connected one peer.
+  It required zero application accepts, an armed retry, streak 33, a
+  closed internal handle and a drained listener after repeated close.
+  Without a fault it failed as expected (expected 0, found 1).
+  Wine traced that it ignores SO_UPDATE_ACCEPT_CONTEXT, even on an invalid
+  socket. Replacing only that option number with -1 in the disposable copy
+  forced a real setsockopt error and the check passed 1/1. No fault hooks
+  are compiled into the project. Native success checks the real option.
+  The SSE and gRPC loopback case returned error.Unexpected under Wine on
+  both revisions. It completed in the native Windows job.
+
+SB-08 and SB-10
+
+* The HTTP/3 gate initially had no proof of a live receive batch. The
+  count check rejected zero. Setting UWZ_HTTP3_REQUIRE_GRO=0 initially
+  enabled reporting. Only 1 now opts in. A deleted stream ID and a reused
+  stream ID were both accepted by the original qlog check. Both mutations
+  are rejected by the fixture and by replay against the live trace.
+
+* The MSan C smoke object lacked a reference to uncompress. After adding
+  a direct zlib call, the object reported "U uncompress" and the smoke
+  passed. Zig code remains outside this instrumentation boundary.
+
+* A cached second UDP receive run had no executed-test count. Separate
+  runs now emit 9/9 twice. Gate fixtures also reject stale summaries,
+  backend leakage, unnamed skips, mismatched identities and short soaks.
+
+* Windows initially reported only 51 reasons for 75 skipped tests. The
+  source check found 46 direct skip sites in nine files. The convention
+  check accepted a bare return error.SkipZigTest before the guard. It now
+  rejects that fixture and accepts the shared reporter. The Windows gRPC
+  build first failed with a missing skip module. Registering the reporter
+  in the gRPC test root restored compilation.
+
+* Both macOS jobs on e7588519b028d927f7617b96694165c5ce2ee9b9
+  failed at SocketPairFailed in the file-response test. Earlier versions
+  skipped on this error. Linux traced SOCK_STREAM|SOCK_NONBLOCK in a raw
+  socketpair call. The Zig Darwin constant is synthetic. The replacement
+  uses SOCK_STREAM, then sets and verifies O_NONBLOCK on both descriptors.
+  The Linux trace on each backend showed sendfile transferring all 23
+  bytes. Injecting an assertion failure after ownership transfer in a
+  disposable copy left the file or writer open before the error cleanup.
+  Afterwards the same error propagated with both descriptors closed and
+  the connection drained. No new platform skips were introduced.
+
+SB-06. Client cancellation and kqueue
+
+On 09eeed8e56bcfe65c401772f7372f23b74170b56 the macOS arm64 full
+suite passed and the kqueue matrix passed 14/14. The three-second mixed
+soak then aborted in libxev kqueue.tick -> perform -> recv -> recvfrom,
+posix.zig:649. The diagnostic groups BADF, FAULT, INVAL and NOTSOCK.
+It does not identify which errno the OS returned or which endpoint was
+in use. Intel completed the same soak. The passing short runs on earlier
+commits did not establish the ordering.
+
+The server already deferred socket close. ClientConnection.teardown
+queued a close alongside cancellations. A nested submit can start the
+kqueue close worker before the next tick processes its cancellation
+queue. The new test observes the close completion before submitting
+again and requires the descriptor to remain open. It cancels twice,
+drains and reuses the same client slot for a pending connect.
+
+$ zig build test-compile -Dtest-filter='event loop: client cancellation' -Dtarget=x86_64-freebsd -Doptimize=safe -j4 --summary line --color off
+Build Summary: 54/54 steps succeeded
+$ UWZ_RUNTIME_BACKEND=kqueue timeout 45 /tmp/nested
+1/1 transport-test.client_tests.test.event loop: client cancellation retains its socket across a nested submit...FAIL (ClientCloseBeforeCancelRetirement)
+0 passed; 0 skipped; 1 failed.
+UWZ-nested-status=1
+SHA-256 of the failing binary
+78fbc119392abc903ceb62ca8c8a972e1560063322dae65fd29b0ddaf34c5ea2
+
+The new gate fixture also rejected the old threshold of 14.
+$ bash scripts/test_event_loop.sh
+Gate accepted invalid trial missing iocp
+The updated minimum is 15 on each backend. Repeating the fixture gave
+Event-loop gate fixtures passed
+
+A second FreeBSD build with the expanded pending-read, read/write
+and connect assertions still failed on the old client with
+ClientCloseBeforeCancelRetirement. After 4d91b68947966187f4cf3bef6ed84f5e2ad2f408,
+the isolated case, the 15-case matrix and the mixed three-second
+soak each passed ten consecutive runs on the guest. All three
+test-compile invocations succeeded (54/54 steps). Under Wine a probe
+localized error.Unexpected to the test's std.Io listen call. The
+fixture using the project listener then passed the IOCP filter 1/1.
+
+SB-06. Linux epoll worker, 2026-12-31 UTC
+
+Three mixed loopback runs crashed at the pinned epoll.zig:538
+worker wakeup. See soak.txt. The worker adds its completion to
+the queue, then reads the same storage to locate the loop. A callback
+can run between those operations and return the slot to another owner.
+
+$ zig build test-unit -Dtest-filter='xev: epoll' --summary line --color off --test-timeout 120s -j4
+The new worker checks against 4d91b68947966187f4cf3bef6ed84f5e2ad2f408
+failed in the immediate rebind, ready accept, ready connect and
+ready read/write cases. All four unexpectedly started a worker.
+Build Summary: 51/53 steps succeeded (1 failed); 6/10 tests passed (4 failed)
+
+After applying the existing TCP close policy to the client and listener
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+After retaining each linger test generation until the worker joined
+Build Summary: 53/53 steps succeeded; 10/10 tests passed
+
+Each case uses a fresh lazy pool and eight generations on one loop.
+The test requires a worker for positive SO_LINGER and checks that its
+slot is still unavailable at the timer probe. It requires no worker
+for ordinary TCP closes. The latter queue behind cancellations on
+the owning loop. An unknown or blocking linger policy still needs the
+worker, as do other operations outside these tests. The underlying
+libxev worker ordering is unchanged.

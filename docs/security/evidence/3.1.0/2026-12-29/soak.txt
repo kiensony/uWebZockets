@@ -1,0 +1,124 @@
+Linux mixed connect, cancel and close trials
+
+One cycle covers one cancellation point. Each group of four starts
+with a queued operation, submits another before cancellation, closes
+inside an accept callback and finally cancels a connected client with
+an active read. Every cycle checks the outcome count, release counts,
+drained listener and zero active slots. Reacquiring server storage
+inside the release callback tests late activity against its new owner.
+Linux also compares /proc/self/fd before and after the run.
+The clock is std.Io.Timestamp with .awake. The gate requires a
+minimum of 86,400,000 ms on one run. Durations are never combined.
+
+Commands started 2026-12-29 UTC on 64f485ca41e87d6bca06a2d6ad59c32a2c321c33
+plus a working-tree change to apply SO_UPDATE_ACCEPT_CONTEXT on
+Windows. The launch-time hashes below match the Windows fix commit
+e7588519b028d927f7617b96694165c5ce2ee9b9.
+
+$ bash scripts/check_event_loop.sh soak epoll
+Tue Dec 29 07:38:39 UTC 2026
+$ bash scripts/check_event_loop.sh soak io_uring
+Tue Dec 29 07:38:42 UTC 2026
+
+The start timestamps include compilation, before the test timers.
+Both ran the same Zig 0.17.1 safe test binary on Linux x86_64.
+SHA-256
+95bbb39ca36fdc2f81a87a71912b7829e445d6be8e77931f7927bd0011edae07  tests/core-test/completion_tests.zig
+fd3b1298aa8bad866226c09ea2a029d081d64c91559d7a015fa4ab834e1525b5  tests/core-test/runtime_backend.zig
+38fbdb802c4c3c90e7e784cdf603849b27bf3636bd6820d221398a666bf0d49f  src/core/loop.zig
+de093b7de4d68dac86b34ca6d929de3cc61690f6d1767c46afd2fd143dcd6743  src/core/xev.zig
+4a57a66168181ea2972c9e2d55324b93d5d46cc0fc68c3b9abfce212a2dcbb6f  src/core/tcp.zig
+11b8480d3f37f26bdf2d6f1826b5f109cfedaf44d4a6f43d4ac94cc1e363c498  scripts/check_event_loop.sh
+db078af772073108796dc418b8964bed9ed18855fd6d2f4178fd782764921738  long-test
+
+First 24-hour attempts
+
+runtime backend=io_uring
+completion soak backend=io_uring elapsed_ms=86400038 cycles=6759476 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Wed Dec 30 07:39:55 UTC 2026
+No callback, file descriptor, allocator or active slot check failed.
+
+The epoll run aborted. No completed duration or cycle count was
+reported. Two additional trials, including an instrumented run, also
+stopped in thread_perform at the same epoll worker wakeup.
+General protection exception (no address available)
+libxev/src/backend/epoll.zig:538:27 in thread_perform
+        c.task_loop.wakeup() catch {};
+Build Summary: 51/53 steps succeeded (1 failed); 0/1 tests passed (1 crashed)
+
+Comparison through 4d91b68947966187f4cf3bef6ed84f5e2ad2f408
+
+The subsequent update to the event-loop gate raises the minimum for
+the separate 'event loop:' group from 14 to 15. The soak command and
+filter are unchanged. The kqueue fix uses a compile-time guard. The
+following check used the updated source and the same soak filter.
+
+$ export UWZ_RUNTIME_MATRIX=1
+$ for backend in epoll io_uring; do
+    UWZ_RUNTIME_BACKEND=$backend UWZ_SOAK_SECONDS=10 zig build test-unit -Doptimize=safe -Dtest-filter='completion soak:' --summary line --color off --test-timeout 120s -j3
+  done
+runtime backend=epoll
+completion soak backend=epoll elapsed_ms=10029 cycles=788 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+runtime backend=io_uring
+completion soak backend=io_uring elapsed_ms=10016 cycles=788 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+
+The executables differ as whole files. The extracted machine code
+and the binary images from objcopy both matched byte for byte.
+$ for name in long-test updated-test; do
+    objcopy -O binary --only-section=.text "$name" "$name.text"
+    objcopy -O binary -R .note.gnu.build-id "$name" "$name.image"
+  done
+$ cmp long-test.text updated-test.text
+$ cmp long-test.image updated-test.image
+SHA-256
+83c373edba23eb095ebaff0e1ee292a4a8b78170127ff84e912e58f1d88cfcdd  updated-test
+67352a200376a3f16bc6b0fc805ff998a024a0ed97d6bf1cfc2e764381841e44  both .text sections (1122633 bytes)
+dd74f9e4353b56c0dba3c9d6de2d6fb1b8a3af6085fe0f539c183758afafcec4  both binary images (1429736 bytes)
+
+Linux epoll retry
+
+$ bash scripts/check_event_loop.sh soak epoll
+Thu Dec 31 11:02:48 UTC 2026
+4d91b68947966187f4cf3bef6ed84f5e2ad2f408
+95bbb39ca36fdc2f81a87a71912b7829e445d6be8e77931f7927bd0011edae07  tests/core-test/completion_tests.zig
+fd3b1298aa8bad866226c09ea2a029d081d64c91559d7a015fa4ab834e1525b5  tests/core-test/runtime_backend.zig
+38fbdb802c4c3c90e7e784cdf603849b27bf3636bd6820d221398a666bf0d49f  src/core/loop.zig
+f8c48f95c79d15a1dded3447c5e69f7d209daf21ad31cb12c9e5cb3101e189f7  src/core/xev.zig
+8117ac2370b7d6fd203c8e7ba77d4873d7c2b9877ea3a7037ac03df8726c6ecd  src/core/tcp.zig
+56e3c89fada268ce0be2c91d8b785475607c3d119b9e7eee4cc77a9142395fc5  src/client/connection.zig
+e09cfe9c22398ca7d255fcf3b7f0ad5be22390856576dad35d5074c3f3ccbb15  tests/core-test/xev_tests.zig
+dec61a3b0d3509a9790f043c3b5e2267ad6c546c878a0cf600ff3eb0df40b173  scripts/check_event_loop.sh
+Running completion soak: epoll
+
+The revision shown at launch was the parent of
+b45888b6c078377b9381a7e94e5afe7b88f2493d. The client, listener and
+adapter fixes were in the working tree. All launch inputs above match
+inputs.sha256 except tests/core-test/xev_tests.zig. That separate
+filter later retained its positive-linger fixtures until worker join.
+The 24-hour test selects only 'completion soak:'.
+SHA-256 of the running test binary
+b15301457b63a8dc2ee0ee1aa7802632051fa4c2e1269817e742e6540f220314
+
+Additional instrumented retry on b45888b6c078377b9381a7e94e5afe7b88f2493d
+$ export UWZ_RUNTIME_MATRIX=1 UWZ_RUNTIME_BACKEND=epoll UWZ_SOAK_SECONDS=72000
+$ export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:strict_string_checks=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+$ zig build test-unit -Doptimize=safe -Dsanitize=true -Dtest-filter='completion soak:' --summary line --test-timeout 72120s --color off -j3 --build-id=0x$(tr -d - </proc/sys/kernel/random/uuid)
+Thu Dec 31 11:11:03 UTC 2026
+SHA-256 of the instrumented binary
+370cd0a1b51f8ff2b0c208833a0705ad06891a592749ce2023b811f8c56808b3
+
+The ten-second commands above were repeated on the pushed revision.
+This time both complete binaries (the 24-hour retry and the clean
+rebuild of the filtered test) had identical SHA-256 and passed cmp.
+runtime backend=epoll
+completion soak backend=epoll elapsed_ms=10025 cycles=788 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+runtime backend=io_uring
+completion soak backend=io_uring elapsed_ms=10015 cycles=788 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+
+The two long epoll retries were in progress at the time of this
+candidate report. Their start records do not count as passes.
