@@ -15,6 +15,9 @@ uses Semantic Versioning.
   workers before joining the pool and bound FreeBSD worker wake latency.
 - Keep client sockets open on kqueue until pending operations and their
   cancellation callbacks finish, even when another connection submits work.
+- Keep ordinary HTTP client and TCP listener closes on the Linux epoll
+  loop to prevent a worker from reading recycled completion storage.
+  Blocking or unknown linger settings still require the worker pool.
 - Apply the Windows listener context before handing an accepted socket to
   the application so access logs can record the peer address. Close the
   socket and retry with bounded backoff if the update fails.

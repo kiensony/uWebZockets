@@ -308,6 +308,7 @@ pub const ClientConnection = struct {
         if (builtin.os.tag == .windows or kqueue) return self.maybe_release();
 
         self.socket.close(loop, &self.close_completion, ClientConnection, self, on_close);
+        xev.order_tcp_close(&self.close_completion);
     }
 
     /// Delivers the outcome and returns the slot once no completion can fire.

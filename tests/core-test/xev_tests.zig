@@ -187,28 +187,48 @@ fn check_epoll_cancel(scenario: EpollCase) !void {
 }
 
 fn run_epoll_case(scenario: EpollCase) !void {
-    var pool = xev.ThreadPool.init(.{ .max_threads = 1 });
+    // A linger worker can still read the completion to wake the loop after
+    // publishing its result. Keep each generation alive until the join.
+    var retirements: [8]?Retirement = @splat(null);
     defer {
-        pool.shutdown();
-        pool.deinit();
+        for (&retirements) |*entry| {
+            if (entry.*) |*trace| trace.pool.deinit();
+        }
     }
+    var pool = xev.ThreadPool.init(.{ .max_threads = 1 });
     var loop = core_loop.Loop{
         .xev_loop = try xev.Loop.init(.{ .entries = 256, .thread_pool = &pool }),
     };
     defer loop.xev_loop.deinit();
+    defer {
+        xev.shutdown_workers(&pool);
+        pool.deinit();
+    }
     const before = try count_fds();
     var port: u16 = 0;
-    for (0..8) |generation| {
+    for (&retirements, 0..) |*entry, generation| {
         const arm = generation % 2 == 0;
         switch (scenario) {
             .accept, .ready_accept => port = try close_listener(&loop, port, arm, scenario == .ready_accept),
             .read, .ready_read, .ready_write => try close_io(&loop, arm, scenario),
-            .retire, .linger => try check_slot_retirement(&loop.xev_loop, scenario == .linger, arm),
+            .retire, .linger => {
+                entry.* = .{ .pool = try Retirement.Pool.init() };
+                try check_slot_retirement(&loop.xev_loop, &entry.*.?, scenario == .linger, arm);
+            },
             .watch => try close_watch(&loop.xev_loop),
             .client_connect, .client_io => try close_client(&loop.xev_loop, scenario == .client_io),
         }
     }
     try std.testing.expectEqual(before, try count_fds());
+
+    // This pool starts empty. A normal TCP close must never let a worker
+    // access a completion after the loop returns its slot to the caller.
+    const worker_started = pool.threads.load(.acquire) != null;
+    switch (scenario) {
+        .accept, .ready_accept, .client_connect, .client_io, .retire => try std.testing.expect(!worker_started),
+        .linger => try std.testing.expect(worker_started),
+        else => {},
+    }
 }
 
 fn count_fds() !usize {
@@ -386,10 +406,8 @@ const Retirement = struct {
     }
 };
 
-fn check_slot_retirement(loop: *xev.Loop, blocking: bool, abortive: bool) !void {
+fn check_slot_retirement(loop: *xev.Loop, trace: *Retirement, blocking: bool, abortive: bool) !void {
     const linux = std.os.linux;
-    var trace = Retirement{ .pool = try Retirement.Pool.init() };
-    defer trace.pool.deinit();
     var timer = try xev.Timer.init();
     defer timer.deinit();
     var tick: xev.Completion = .{};
@@ -404,12 +422,12 @@ fn check_slot_retirement(loop: *xev.Loop, blocking: bool, abortive: bool) !void 
         }
     }
     const conn = trace.pool.acquire().?;
-    conn.* = .{ .loop = loop, .socket = socket, .pool_ptr = &trace, .on_close_cb = Retirement.release };
+    conn.* = .{ .loop = loop, .socket = socket, .pool_ptr = trace, .on_close_cb = Retirement.release };
     tcp.close_connection(conn);
     const deferred = trace.pool.count_active() == 1 and std.c.fcntl(fd, std.posix.F.GETFD) >= 0;
     // The pinned backend runs timers after submissions, before polling new
     // accepts or collecting thread-pool completions. No wall-clock race.
-    timer.run(loop, &tick, 0, Retirement, &trace, Retirement.probe);
+    timer.run(loop, &tick, 0, Retirement, trace, Retirement.probe);
     try loop.run(.until_done);
     try std.testing.expect(deferred);
     try std.testing.expectEqual(@as(usize, 1), trace.releases);

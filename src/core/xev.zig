@@ -84,8 +84,9 @@ pub fn shutdown_workers(pool: *ThreadPool) void {
     io.futexWake(u32, &pool.idle_event.state.raw, std.math.maxInt(u32));
 }
 
-/// Run a nonblocking TCP close on the owning loop. Otherwise a peer can
-/// observe FIN and reconnect before epoll collects the thread-pool result.
+/// Keep nonblocking TCP closes on the owning loop. The pinned epoll worker
+/// reads the completion again to wake the loop after publishing its result.
+/// By then the callback can already have released or reused that storage.
 pub fn order_tcp_close(completion: *Completion) void {
     if (comptime !api.dynamic or !@hasField(Backend, "epoll")) return;
     if (api.backend != .epoll) return;

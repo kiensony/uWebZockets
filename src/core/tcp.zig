@@ -3778,6 +3778,7 @@ pub fn close_server(server: *TcpServer, loop: *Loop) void {
         server,
         on_server_close_complete,
     );
+    xev.order_tcp_close(&server.close_completion);
 }
 
 /// Releases the retry timer after `close_server` has drained.
