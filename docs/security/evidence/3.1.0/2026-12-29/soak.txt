@@ -99,7 +99,7 @@ adapter fixes were in the working tree. All launch inputs above match
 inputs.sha256 except tests/core-test/xev_tests.zig. That separate
 filter later retained its positive-linger fixtures until worker join.
 The 24-hour test selects only 'completion soak:'.
-SHA-256 of the running test binary
+SHA-256 of the 24-hour retry binary
 b15301457b63a8dc2ee0ee1aa7802632051fa4c2e1269817e742e6540f220314
 
 Additional instrumented retry on b45888b6c078377b9381a7e94e5afe7b88f2493d
@@ -120,5 +120,25 @@ runtime backend=io_uring
 completion soak backend=io_uring elapsed_ms=10015 cycles=788 active_slots=0
 Build Summary: 53/53 steps succeeded; 1/1 tests passed
 
-The two long epoll retries were in progress at the time of this
-candidate report. Their start records do not count as passes.
+Completed epoll retries, 2027-01-01 UTC
+
+The 24-hour safe-mode test exited zero.
+runtime backend=epoll
+completion soak backend=epoll elapsed_ms=86400017 cycles=6747156 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Fri Jan  1 11:04:07 UTC 2027
+
+The separate 20-hour instrumented test exited zero.
+runtime backend=epoll
+completion soak backend=epoll elapsed_ms=72000007 cycles=5622408 active_slots=0
+Build Summary: 53/53 steps succeeded; 1/1 tests passed
+Fri Jan  1 07:12:23 UTC 2027
+
+Both trials completed full groups of four cancellation points. Each
+compared the final file descriptor count with its own starting value,
+checked release counts and left zero active server slots. No sanitizer
+error was reported. The instrumented trial is supplementary.
+
+SHA-256 of the original local logs
+867d118cff3cc0ebf28e6e90b312c741b066b9a108475c82e2f86d114329c694  epoll-day-fixed.log
+21b59a1f76cb43f8e15c69a7e55eff7996345620d997217d5705bc67d3b2f771  epoll-asan-fixed.log

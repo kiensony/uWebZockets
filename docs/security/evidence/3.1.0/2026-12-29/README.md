@@ -49,16 +49,26 @@ The [backend matrix](runtime.txt) includes Linux epoll and io_uring,
 plus a supplemental FreeBSD 14.4 guest. The native jobs below cover
 IOCP and both macOS architectures.
 
-A [24-hour io_uring run](soak.txt) completed 6,759,476 cycles in
-86,400,038 ms with zero active slots and a stable file descriptor count.
-The corresponding epoll run crashed while a libxev worker was waking
-the loop after publishing a result. On dynamic Linux epoll, `b45888b`
-keeps ordinary HTTP client and TCP listener closes on the loop, as
-already done for accepted connections. A blocking or unknown linger
-policy still uses a worker. The SQL, UDP and file paths are unchanged.
-The pinned worker still accesses completion storage after publishing
-the result. SB-06 requires separate verification of that lifetime
-before closure.
+Each [completed Linux soak](soak.txt) passed with zero active slots
+and the same file descriptor count before and after the run.
+
+| Backend and build | Tested inputs | Elapsed time (ms) | Cycles |
+| --- | --- | ---: | ---: |
+| io_uring, safe | `64f485c` with the Windows context fix | 86,400,038 | 6,759,476 |
+| epoll, safe | `b45888b` | 86,400,017 | 6,747,156 |
+| epoll, instrumented | `b45888b` | 72,000,007 | 5,622,408 |
+
+The first 24-hour epoll attempt crashed while a libxev worker was waking the loop
+after publishing a result. On dynamic Linux epoll, `b45888b` keeps
+ordinary HTTP client and TCP listener closes on the loop, as already
+done for accepted connections. The 24-hour retry binary matched a
+rebuild from `b45888b` byte for byte. Both epoll retries finished on
+2027-01-01 UTC.
+
+A blocking or unknown linger policy still uses a worker. The SQL,
+UDP and file paths are unchanged. The pinned worker still accesses
+completion storage after publishing the result. SB-06 requires
+separate verification of that lifetime before closure.
 
 ## Native platforms
 
@@ -79,6 +89,11 @@ matrix and the short soak passed. GitHub cancelled the first arm64
 attempt before assigning a runner. [Apple Silicon](https://github.com/kiensony/uWebZockets/actions/runs/52954859107/job/163962093430)
 passed on retry with the same full-suite counts and all 15 kqueue
 tests. Both native workflows finished successfully on the same commit.
+
+[Windows](https://github.com/kiensony/uWebZockets/actions/runs/52960024507)
+and [both macOS architectures](https://github.com/kiensony/uWebZockets/actions/runs/52960011145)
+also passed on the evidence commit `1eeee6d`. All 369 input hashes
+remained unchanged.
 
 The [platform policy](../../../../../SECURITY.md#platform-support) keeps
 Windows compile-only until the [native windows-2025 workflow](../../../../../.github/workflows/windows.yml)

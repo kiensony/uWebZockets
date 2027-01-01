@@ -124,3 +124,21 @@ Build Summary: 53/53 steps succeeded; 87/87 tests passed
 
 SHA-256 of the downloaded job log
 1781cea74a7ab5ffd9d584aa8cd2bfeb1d29672eb54f15d3c80fb99682545ccb  job-163962093430.log
+
+Documentation and verification commit 1eeee6dd03d12e78ac7c9e4248019388f9e0b5b8
+2026-12-31 UTC, the same 369 input files as b45888b
+
+Windows 52960024507, job 163970340380, build 163970340030
+  Both passed. Full suite 1437/1512, 75 named skips. IOCP retirement
+  10/10, one callback on immediate failure, event loop 15/15 and SQL
+  IOCP 4/4. The short soak drained 200 cycles in 3025 ms.
+macOS 52960011145, Intel 163970299389 and arm64 163970299925
+  Both passed 1438/1503 with 65 named skips and the 15/15 matrix.
+  Intel drained 124 cycles in 3009 ms. The arm64 job drained 96
+  cycles in 3042 ms. Both soaks reported zero active slots.
+
+SHA-256 of the downloaded job logs
+5259c1a963a0189209d7cc4f202218ddc1d8571c79dd95f6d7716bd31e84bc4e  job-163970340380.log
+61f563efa05f75ac823dba2bcf7e398961eea6190918c9df183c64a021e99ee9  job-163970340030.log
+f9190b9ecd69841da1a472faf17ee944ac6b8ec488b9e247a3af8fcd64d05165  job-163970299389.log
+d56a98bcd5f85969db893f2753d3633e3eefae480282b5b519219cfc26666455  job-163970299925.log
